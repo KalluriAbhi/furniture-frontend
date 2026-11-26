@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Link, useNavigate, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, useNavigate, Navigate } from 'react-router-dom';
 import CheckoutDelivery from './CheckoutDelivery';
 import AdminDashboard from './AdminDashboard';
 import AuthModal from './AuthModal';
@@ -9,125 +9,12 @@ import ProductList from './ProductList';
 import ProductDetail from './pages/ProductDetail';
 import CartPage from './pages/CartPage';
 import Footer from './components/Footer';
+import Header from './components/Header';
+import CartDrawer from './components/CartDrawer';
 
 // Production API Base URL (accessible globally in this file)
-export const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://furniture-backend-production-45e28013.up.railway.app';
-
-// Inner Header & Navigation Component
-function Header({ cartCount, currentUser, handleLogout, setIsAuthOpen }) {
-  return (
-    <header style={{
-      backgroundColor: '#FAF9F6',
-      padding: '20px 40px',
-      display: 'flex',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      borderBottom: '1px solid #E5E0D8',
-      position: 'sticky',
-      top: 0,
-      zIndex: 100
-    }}>
-      <div style={{ textAlign: 'left' }}>
-        <Link to="/" style={{ textDecoration: 'none' }}>
-          <h1 style={{ fontSize: '22px', letterSpacing: '3px', fontWeight: '400', margin: 0, color: '#2C2A29', textTransform: 'uppercase' }}>
-            A R T I S A N  S T U D I O
-          </h1>
-          <span style={{ fontSize: '10px', letterSpacing: '2px', color: '#7A7267', textTransform: 'uppercase', display: 'block', marginTop: '2px' }}>
-            Handloom & Woodcraft Architecture
-          </span>
-        </Link>
-      </div>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-        <Link
-          to="/"
-          style={{
-            padding: '10px 20px',
-            color: '#2C2A29',
-            border: '1px solid #2C2A29',
-            textDecoration: 'none',
-            fontSize: '12px',
-            letterSpacing: '1.5px',
-            textTransform: 'uppercase'
-          }}
-        >
-          Studio Store
-        </Link>
-
-        {currentUser && currentUser.role === 'admin' && (
-          <Link
-            to="/admin"
-            style={{
-              padding: '10px 20px',
-              background: '#2C2A29',
-              color: '#FFF',
-              border: '1px solid #2C2A29',
-              textDecoration: 'none',
-              fontSize: '12px',
-              letterSpacing: '1.5px',
-              textTransform: 'uppercase'
-            }}
-          >
-            Admin Panel
-          </Link>
-        )}
-
-        {currentUser ? (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span style={{ fontSize: '12px', color: '#4A3B32', textTransform: 'uppercase', letterSpacing: '1px' }}>
-              Hi, {currentUser.name}
-            </span>
-            <button
-              onClick={handleLogout}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: '#7A7267',
-                fontSize: '11px',
-                cursor: 'pointer',
-                textDecoration: 'underline',
-                textTransform: 'uppercase'
-              }}
-            >
-              Logout
-            </button>
-          </div>
-        ) : (
-          <button
-            onClick={() => setIsAuthOpen(true)}
-            style={{
-              padding: '10px 20px',
-              background: 'transparent',
-              color: '#2C2A29',
-              border: '1px solid #E5E0D8',
-              cursor: 'pointer',
-              fontSize: '12px',
-              letterSpacing: '1.5px',
-              textTransform: 'uppercase'
-            }}
-          >
-            Sign In
-          </button>
-        )}
-
-        <Link
-          to="/cart"
-          style={{
-            padding: '10px 20px',
-            background: '#4A3B32',
-            color: '#FAF9F6',
-            textDecoration: 'none',
-            fontSize: '12px',
-            letterSpacing: '1.5px',
-            textTransform: 'uppercase'
-          }}
-        >
-          Bag ({cartCount})
-        </Link>
-      </div>
-    </header>
-  );
-}
+export const API_BASE_URL =
+  process.env.REACT_APP_API_URL || 'https://furniture-backend-production-45e28013.up.railway.app';
 
 // Protected Route Guard for /admin
 const ProtectedAdminRoute = ({ currentUser, children }) => {
@@ -145,23 +32,35 @@ const ProtectedAdminRoute = ({ currentUser, children }) => {
 function StorefrontShell({
   children,
   totalCartCount,
+  wishlistCount,
   currentUser,
   handleLogout,
   isAuthOpen,
   setIsAuthOpen,
-  setCurrentUser
+  setCurrentUser,
+  onSearch,
+  isCartDrawerOpen,
+  setIsCartDrawerOpen,
+  cart,
+  handleUpdateQuantity,
+  handleRemoveFromCart
 }) {
   return (
-    <div style={{ backgroundColor: '#FAF9F6', minHeight: '100vh', color: '#2C2A29', fontFamily: "'Georgia', serif" }}>
-      <div style={{ backgroundColor: '#4A3B32', color: '#F5EFE6', textAlign: 'center', padding: '8px', fontSize: '12px', letterSpacing: '1px', textTransform: 'uppercase' }}>
-        Artisanal Handloom & Handcrafted Creations • Ethically Sourced & Made to Order
-      </div>
-
+    <div
+      style={{
+        backgroundColor: '#FFFFFF',
+        minHeight: '100vh',
+        color: '#1A1A1A',
+        fontFamily: 'var(--font-sans, "Plus Jakarta Sans", sans-serif)'
+      }}
+    >
       <Header
         cartCount={totalCartCount}
+        wishlistCount={wishlistCount}
         currentUser={currentUser}
         handleLogout={handleLogout}
         setIsAuthOpen={setIsAuthOpen}
+        onSearch={onSearch}
       />
 
       <AuthModal
@@ -169,12 +68,21 @@ function StorefrontShell({
         onClose={() => setIsAuthOpen(false)}
         onLoginSuccess={(user) => setCurrentUser(user)}
       />
-
+      <CartDrawer
+        isOpen={isCartDrawerOpen}
+        onClose={() => setIsCartDrawerOpen(false)}
+        cart={cart}
+        onUpdateQuantity={handleUpdateQuantity}
+        onRemoveFromCart={handleRemoveFromCart}
+      />
       {children}
       <Footer />
     </div>
   );
 }
+
+
+
 
 // Inner App Component wrapped in Router
 function MainApp() {
@@ -182,8 +90,18 @@ function MainApp() {
     const savedCart = localStorage.getItem('studio_cart');
     return savedCart ? JSON.parse(savedCart) : [];
   });
+
+  const [wishlist, setWishlist] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('bilberry_wishlist')) || [];
+    } catch {
+      return [];
+    }
+  });
+
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const navigate = useNavigate();
 
@@ -198,6 +116,17 @@ function MainApp() {
     }
   }, []);
 
+  const toggleWishlist = (product) => {
+    setWishlist((prev) => {
+      const exists = prev.some((item) => item.product_id === product.product_id);
+      const updated = exists
+        ? prev.filter((item) => item.product_id !== product.product_id)
+        : [...prev, product];
+      localStorage.setItem('bilberry_wishlist', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
   const handleLogout = () => {
     localStorage.removeItem('studio_token');
     localStorage.removeItem('studio_user');
@@ -205,12 +134,15 @@ function MainApp() {
     navigate('/');
   };
 
-  const handleAddToCart = (comboItem, qtyToAdd = 1) => {
+  const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
+
+  const handleAddToCart = (comboItem, qtyToAdd = 1, options = {}) => {
+    const { openDrawer = true, redirectTo = null } = options;
     const itemId = comboItem.id || `prod-${comboItem.product_id}`;
     const itemPrice = Number(comboItem.price || comboItem.base_price || 0);
 
     setCart((prevCart) => {
-      const existingIndex = prevCart.findIndex(item => item.id === itemId);
+      const existingIndex = prevCart.findIndex((item) => item.id === itemId);
       let updatedCart;
       if (existingIndex > -1) {
         updatedCart = [...prevCart];
@@ -222,7 +154,11 @@ function MainApp() {
       return updatedCart;
     });
 
-    navigate('/cart');
+    if (redirectTo) {
+      navigate(redirectTo);
+    } else if (openDrawer) {
+      setIsCartDrawerOpen(true);
+    }
   };
 
   const handleUpdateQuantity = (id, newQty) => {
@@ -230,8 +166,8 @@ function MainApp() {
       handleRemoveFromCart(id);
       return;
     }
-    setCart(prevCart => {
-      const updatedCart = prevCart.map(item =>
+    setCart((prevCart) => {
+      const updatedCart = prevCart.map((item) =>
         item.id === id ? { ...item, quantity: newQty } : item
       );
       localStorage.setItem('studio_cart', JSON.stringify(updatedCart));
@@ -240,8 +176,8 @@ function MainApp() {
   };
 
   const handleRemoveFromCart = (id) => {
-    setCart(prevCart => {
-      const updatedCart = prevCart.filter(item => item.id !== id);
+    setCart((prevCart) => {
+      const updatedCart = prevCart.filter((item) => item.id !== id);
       localStorage.setItem('studio_cart', JSON.stringify(updatedCart));
       return updatedCart;
     });
@@ -257,12 +193,23 @@ function MainApp() {
 
   const shellProps = {
     totalCartCount,
+    wishlistCount: wishlist.length,
     currentUser,
     handleLogout,
     isAuthOpen,
     setIsAuthOpen,
-    setCurrentUser
+    setCurrentUser,
+    onSearch: setSearchQuery,
+    isCartDrawerOpen,
+    setIsCartDrawerOpen,
+    cart,
+    handleUpdateQuantity,
+    handleRemoveFromCart
   };
+
+
+
+
 
   return (
     <Routes>
@@ -270,45 +217,16 @@ function MainApp() {
         path="/"
         element={
           <StorefrontShell {...shellProps}>
-            <main style={{ margin: '0 auto', padding: '0 0px 40px 0px' }}>
+            <main style={{ margin: '0 auto', padding: '0 0 40px 0' }}>
               <HeroSlider onShopClick={() => window.scrollTo({ top: 500, behavior: 'smooth' })} />
-              <section style={{
-                backgroundColor: 'var(--bg-sand)',
-                padding: '96px 24px',
-                textAlign: 'center',
-                borderBottom: '1px solid var(--border-subtle)'
-              }}>
-                <div style={{ maxWidth: '680px', margin: '0 auto' }}>
-                  <span style={{
-                    fontSize: '11px',
-                    letterSpacing: '0.2em',
-                    textTransform: 'uppercase',
-                    color: 'var(--accent-terracotta)',
-                    display: 'block',
-                    marginBottom: '16px'
-                  }}>
-                    OUR PHILOSOPHY
-                  </span>
-                  <h2 style={{
-                    fontSize: 'clamp(1.9rem, 3.2vw, 2.75rem)',
-                    lineHeight: 1.25,
-                    marginBottom: '20px',
-                    color: 'var(--text-charcoal)'
-                  }}>
-                    Objects that carry the warmth of the hands that made them.
-                  </h2>
-                  <p style={{
-                    fontSize: '15px',
-                    color: 'var(--text-muted)',
-                    lineHeight: 1.8
-                  }}>
-                    Every piece in our studio is produced in small batches—bridging generational Indian woodworking and handloom traditions with calm, contemporary forms.
-                  </p>
-                </div>
-              </section>
 
               <div id="collection-grid">
-                <ProductList onAddToCart={handleAddToCart} />
+                <ProductList
+                  onAddToCart={handleAddToCart}
+                  wishlist={wishlist}
+                  onToggleWishlist={toggleWishlist}
+                  searchQuery={searchQuery}
+                />
               </div>
             </main>
           </StorefrontShell>
@@ -356,6 +274,187 @@ function MainApp() {
               <AdminDashboard />
             </AdminLayout>
           </ProtectedAdminRoute>
+        }
+      />
+      <Route
+        path="/wishlist"
+        element={
+          <StorefrontShell {...shellProps}>
+            <main style={{ maxWidth: '1320px', margin: '0 auto', padding: '56px 32px 84px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: '32px',
+                  paddingBottom: '16px',
+                  borderBottom: '1px solid #EAE4DC'
+                }}
+              >
+                <h1 style={{ fontSize: '28px', fontWeight: 700, margin: 0 }}>
+                  My Wishlist ({wishlist.length})
+                </h1>
+              </div>
+
+              {wishlist.length === 0 ? (
+                <div
+                  style={{
+                    textAlign: 'center',
+                    padding: '64px 20px',
+                    backgroundColor: '#F6F1EB',
+                    borderRadius: '18px'
+                  }}
+                >
+                  <h3 style={{ fontSize: '20px', margin: '0 0 10px 0' }}>Your wishlist is currently empty.</h3>
+                  <p style={{ color: '#6E6A65', fontSize: '14px', margin: '0 0 24px 0' }}>
+                    Tap the heart icon on any product card to save pieces for later.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => window.history.back()}
+                    style={{
+                      padding: '12px 30px',
+                      backgroundColor: '#1A1A1A',
+                      color: '#FFFFFF',
+                      border: 'none',
+                      borderRadius: '999px',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Continue Shopping
+                  </button>
+                </div>
+              ) : (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))',
+                    gap: '26px'
+                  }}
+                >
+                  {wishlist.map((product) => (
+                    <div
+                      key={product.product_id}
+                      style={{
+                        border: '1px solid #EAE4DC',
+                        borderRadius: '16px',
+                        padding: '16px',
+                        backgroundColor: '#FFFFFF',
+                        textAlign: 'center'
+                      }}
+                    >
+                      <img
+                        src={product.image_url}
+                        alt={product.name}
+                        style={{
+                          width: '100%',
+                          aspectRatio: '1 / 1.05',
+                          objectFit: 'cover',
+                          borderRadius: '12px',
+                          marginBottom: '12px'
+                        }}
+                      />
+                      <h4 style={{ fontSize: '14px', fontWeight: 600, margin: '0 0 6px 0' }}>
+                        {product.name}
+                      </h4>
+                      <div style={{ fontSize: '13px', fontWeight: 700, marginBottom: '14px' }}>
+                        Rs. {Number(product.base_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </div>
+                      <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleAddToCart({
+                              id: `prod-${product.product_id}`,
+                              product_id: product.product_id,
+                              name: product.name,
+                              price: Number(product.base_price || 0),
+                              image_url: product.image_url,
+                              quantity: 1
+                            })
+                          }
+                          style={{
+                            padding: '9px 18px',
+                            backgroundColor: '#1A1A1A',
+                            color: '#FFFFFF',
+                            border: 'none',
+                            borderRadius: '999px',
+                            fontSize: '11px',
+                            fontWeight: 600,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          Add to Bag
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleWishlist(product)}
+                          style={{
+                            padding: '9px 14px',
+                            backgroundColor: 'transparent',
+                            color: '#6E6A65',
+                            border: '1px solid #DDD6CD',
+                            borderRadius: '999px',
+                            fontSize: '11px',
+                            fontWeight: 600,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </main>
+          </StorefrontShell>
+        }
+      />
+
+      <Route
+        path="/products/:id"
+        element={
+          <StorefrontShell {...shellProps}>
+            <ProductDetail
+              onAddToCart={handleAddToCart}
+              wishlist={wishlist}
+              onToggleWishlist={toggleWishlist}
+            />
+          </StorefrontShell>
+        }
+      />
+      <Route
+        path="/checkout"
+        element={
+          <>
+            <AuthModal
+              isOpen={isAuthOpen}
+              onClose={() => setIsAuthOpen(false)}
+              onLoginSuccess={(user) => setCurrentUser(user)}
+            />
+            <CheckoutDelivery
+              cartItems={cart}
+              onClearCart={handleClearCart}
+              currentUser={currentUser}
+              onOpenAuth={setIsAuthOpen}
+            />
+          </>
+        }
+      />
+      <Route
+        path="/cart"
+        element={
+          <StorefrontShell {...shellProps}>
+            <CartPage
+              cart={cart}
+              onUpdateQuantity={handleUpdateQuantity}
+              onRemoveFromCart={handleRemoveFromCart}
+              onAddToCart={handleAddToCart}
+            />
+          </StorefrontShell>
         }
       />
     </Routes>

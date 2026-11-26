@@ -1,0 +1,36 @@
+.bilberry-cart-grid {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 32px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(330px, 0.9fr);
+  gap: 36px;
+  align-items: start;
+}
+
+.bilberry-cart-trust-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-bottom: 36px;
+}
+
+.bilberry-cart-recs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+@media (max-width: 960px) {
+  .bilberry-cart-grid {
+    grid-template-columns: 1fr;
+    padding: 0 20px;
+  }
+}
+
+@media (max-width: 600px) {
+  .bilberry-cart-trust-row,
+  .bilberry-cart-recs-grid {
+    grid-template-columns: 1fr;
+  }
+}

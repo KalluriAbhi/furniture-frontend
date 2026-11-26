@@ -1,111 +1,757 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import axios from 'axios';
+import { API_BASE_URL } from '../App';
 import './ProductDetail.css';
-import axios from 'axios'; 
-import { API_BASE_URL } from '../config';
- 
-const ProductDetail = ({ onAddToCart }) => {
+
+const COLOR_VARIANTS = [
+  'Ivory & Porcelain Blue',
+  'Silver Grey & Slate Blue',
+  'Taupe & Dusty Rose',
+  'Lilac Grey & Rose Copper'
+];
+
+const REEL_ITEMS = [
+  {
+    id: 1,
+    title: 'Handcrafted Bedding Drape',
+    image: 'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?auto=format&fit=crop&w=600&q=80'
+  },
+  {
+    id: 2,
+    title: 'Handmade Botanical Designs',
+    image: 'https://images.unsplash.com/photo-1616594039964-ae9021a400a0?auto=format&fit=crop&w=600&q=80'
+  },
+  {
+    id: 3,
+    title: 'Soft Comforter Fold Check',
+    image: 'https://images.unsplash.com/photo-1584100936595-c0654b55a2e2?auto=format&fit=crop&w=600&q=80'
+  },
+  {
+    id: 4,
+    title: 'Egyptian Cotton Bedcover',
+    image: 'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=600&q=80'
+  },
+  {
+    id: 5,
+    title: 'Luxury Quilted Weave Detail',
+    image: 'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=600&q=80'
+  }
+];
+
+const HAPPY_FACES = [
+  'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=500&q=80',
+  'https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&w=500&q=80',
+  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=500&q=80',
+  'https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?auto=format&fit=crop&w=500&q=80',
+  'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=500&q=80',
+  'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=500&q=80'
+];
+
+export default function ProductDetail({ onAddToCart, wishlist = [], onToggleWishlist }) {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [product, setProduct] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [selectedQty, setSelectedQty] = useState(1);
 
-  // Single declaration of handleAddToCart
-  const handleAddToCart = () => {
-    if (onAddToCart && product) {
-      onAddToCart(product, selectedQty);
+  const [product, setProduct] = useState(null);
+  const [allProducts, setAllProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [activeThumb, setActiveThumb] = useState(0);
+  const [zoomed, setZoomed] = useState(false);
+  const [selectedColor, setSelectedColor] = useState(COLOR_VARIANTS[0]);
+  const [quantity, setQuantity] = useState(1);
+  const [openAccordions, setOpenAccordions] = useState({
+    description: false,
+    shipping: false,
+    returns: false
+  });
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setActiveThumb(0);
+    setQuantity(1);
+    setZoomed(false);
+
+    const loadProductData = async () => {
+      setLoading(true);
+      try {
+        const [singleRes, listRes] = await Promise.allSettled([
+          axios.get(`${API_BASE_URL}/api/products/${id}`),
+          axios.get(`${API_BASE_URL}/api/products`)
+        ]);
+
+        if (listRes.status === 'fulfilled') {
+          const list = Array.isArray(listRes.value.data)
+            ? listRes.value.data
+            : listRes.value.data.products || [];
+          setAllProducts(list);
+        }
+
+        if (singleRes.status === 'fulfilled' && singleRes.value.data) {
+          const item = singleRes.value.data.product || singleRes.value.data;
+          setProduct(item);
+        } else if (listRes.status === 'fulfilled') {
+          const list = Array.isArray(listRes.value.data)
+            ? listRes.value.data
+            : listRes.value.data.products || [];
+          const found = list.find((p) => String(p.product_id) === String(id)) || list[0] || null;
+          setProduct(found);
+        }
+      } catch (err) {
+        console.error('Failed to load product detail:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadProductData();
+  }, [id]);
+
+  if (loading) {
+    return (
+      <div className="pdp-page" style={{ padding: '96px 24px', textAlign: 'center', color: '#6E6A65' }}>
+        Loading piece details...
+      </div>
+    );
+  }
+
+  if (!product) {
+    return (
+      <div className="pdp-page" style={{ padding: '96px 24px', textAlign: 'center' }}>
+        <h2>Product not found</h2>
+        <button
+          type="button"
+          onClick={() => navigate('/')}
+          style={{
+            marginTop: '16px',
+            padding: '12px 28px',
+            borderRadius: '999px',
+            border: 'none',
+            background: '#1A1A1A',
+            color: '#FFF',
+            cursor: 'pointer'
+          }}
+        >
+          Back to Storefront
+        </button>
+      </div>
+    );
+  }
+
+  const baseImg =
+    product.image_url ||
+    'https://images.unsplash.com/photo-1616594039964-ae9021a400a0?auto=format&fit=crop&w=1000&q=85';
+
+  const galleryImages = [
+    baseImg,
+    'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?auto=format&fit=crop&w=1000&q=85',
+    'https://images.unsplash.com/photo-1584100936595-c0654b55a2e2?auto=format&fit=crop&w=1000&q=85',
+    'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=1000&q=85'
+  ];
+
+  const sellingPrice = Number(product.base_price || 8500);
+  const originalPrice = Number(product.original_price || 0);
+  const hasDiscount = originalPrice > sellingPrice && sellingPrice > 0;
+  const discountPct = hasDiscount
+    ? Math.round(((originalPrice - sellingPrice) / originalPrice) * 100)
+    : 0;
+
+  const stockCount =
+    product.stock_quantity !== undefined && product.stock_quantity !== null
+      ? Number(product.stock_quantity)
+      : 3;
+
+  const isWishlisted = wishlist.some((w) => w.product_id === product.product_id);
+
+  const buildCartPayload = () => ({
+    id: `prod-${product.product_id}-${selectedColor}`,
+    product_id: product.product_id,
+    name: `${product.name} (${selectedColor})`,
+    price: sellingPrice,
+    image_url: baseImg,
+    quantity
+  });
+
+  const handleBuyNow = () => {
+    if (onAddToCart) {
+      onAddToCart(buildCartPayload(), quantity, {
+        openDrawer: false,
+        redirectTo: '/checkout'
+      });
+    } else {
+      navigate('/checkout');
     }
   };
 
-  useEffect(() => {
-    window.scrollTo(0, 0);
-    axios.get(`${API_BASE_URL}/api/products`)
-      .then((res) => {
-        const found = res.data.find((p) => p.product_id.toString() === id);
-        setProduct(found);
-        setLoading(false);
-      })
-      .catch((err) => {
-        console.error('Failed to fetch product details:', err);
-        setLoading(false);
-      });
-  }, [id]);
+  const handleShare = () => {
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(window.location.href).catch(() => { });
+    }
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2000);
+  };
 
-  if (loading) return <div className="nico-loading">Loading studio piece...</div>;
-  if (!product) return <div className="nico-loading">Product not found.</div>;
+  const toggleAccordion = (key) => {
+    setOpenAccordions((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const currentIdx = allProducts.findIndex((p) => String(p.product_id) === String(product.product_id));
+  const prevProduct = currentIdx > 0 ? allProducts[currentIdx - 1] : null;
+  const nextProduct =
+    currentIdx >= 0 && currentIdx < allProducts.length - 1 ? allProducts[currentIdx + 1] : null;
+
+  const recentlyViewed = allProducts
+    .filter((p) => String(p.product_id) !== String(product.product_id))
+    .slice(0, 4);
 
   return (
-    <div className="nico-product-page">
-      <div className="nico-breadcrumb-bar">
-        <button onClick={() => navigate(-1)} className="nico-back-btn">
-          ← Back to Collection
-        </button>
-      </div>
-
-      <div className="nico-product-container">
-        {/* Left: Cinematic Image Gallery */}
-        <div className="nico-gallery-section">
-          <div className="nico-main-img-wrap">
-            <img 
-              src={product.image_url || 'https://images.unsplash.com/photo-1616486338812-3dadae4b4ace'} 
-              alt={product.name} 
-              className="nico-detail-img"
-            />
-          </div>
-        </div>
-
-        {/* Right: Editorial Information & Actions */}
-        <div className="nico-info-section">
-          <span className="nico-detail-origin">
-            {product.craft_origin || 'Handcrafted Studio Piece'}
-          </span>
-          
-          <h1 className="nico-detail-title">{product.name}</h1>
-          
-          <p className="nico-detail-price">
-            ₹{parseFloat(product.base_price || 0).toLocaleString()}
-          </p>
-
-          <div className="nico-divider" />
-
-          {product.material && (
-            <div className="nico-meta-group">
-              <span className="nico-meta-label">Material & Composition</span>
-              <p className="nico-meta-text">{product.material}</p>
-            </div>
-          )}
-
-          {product.care_instructions && (
-            <div className="nico-meta-group">
-              <span className="nico-meta-label">Care Instructions</span>
-              <p className="nico-meta-text">{product.care_instructions}</p>
-            </div>
-          )}
-
-          <div className="nico-meta-group">
-            <span className="nico-meta-label">Availability</span>
-            <p className="nico-meta-text">
-              {product.stock_quantity > 0 ? `${product.stock_quantity} pieces available in studio` : 'Made to order'}
-            </p>
+    <div className="pdp-page">
+      <div className="pdp-container">
+        {/* Top Breadcrumb & Prev/Next Bar */}
+        <div className="pdp-topbar">
+          <div className="pdp-breadcrumb">
+            <Link to="/">Home</Link>
+            <span>›</span>
+            <span>{product.name}</span>
           </div>
 
-          {/* Quantity selector & Add to Bag */}
-          <div className="nico-purchase-actions">
-            <div className="nico-qty-selector">
-              <button onClick={() => setSelectedQty(Math.max(1, selectedQty - 1))}>-</button>
-              <span>{selectedQty}</span>
-              <button onClick={() => setSelectedQty(selectedQty + 1)}>+</button>
-            </div>
-
-            <button onClick={handleAddToCart} className="nico-add-bag-btn">
-              Add to Shopping Bag
+          <div className="pdp-step-arrows">
+            <button
+              type="button"
+              className="pdp-step-btn"
+              disabled={!prevProduct}
+              onClick={() => prevProduct && navigate(`/products/${prevProduct.product_id}`)}
+              title="Previous product"
+            >
+              ‹
+            </button>
+            <button
+              type="button"
+              className="pdp-step-btn"
+              onClick={() => navigate('/')}
+              title="All products"
+            >
+              ⊞
+            </button>
+            <button
+              type="button"
+              className="pdp-step-btn"
+              disabled={!nextProduct}
+              onClick={() => nextProduct && navigate(`/products/${nextProduct.product_id}`)}
+              title="Next product"
+            >
+              ›
             </button>
           </div>
         </div>
+
+        {/* 2-Column Gallery + Buy Box */}
+        <div className="pdp-main-grid">
+          {/* Left Gallery */}
+          <div className="pdp-gallery">
+            <div className="pdp-thumbs">
+              {galleryImages.map((imgUrl, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setActiveThumb(idx)}
+                  className={`pdp-thumb-btn ${activeThumb === idx ? 'active' : ''}`}
+                >
+                  <img src={imgUrl} alt={`${product.name} view ${idx + 1}`} />
+                </button>
+              ))}
+            </div>
+
+            <div className={`pdp-stage ${zoomed ? 'zoomed' : ''}`}>
+              <img
+                src={galleryImages[activeThumb] || baseImg}
+                alt={product.name}
+                onClick={() => setZoomed((z) => !z)}
+              />
+              <button
+                type="button"
+                className="pdp-zoom-btn"
+                onClick={() => setZoomed((z) => !z)}
+                title="Toggle zoom"
+                aria-label="Toggle zoom"
+              >
+                ⤢
+              </button>
+            </div>
+          </div>
+
+          {/* Right Buy Box */}
+          <div>
+            {product.is_new_arrival !== false && <span className="pdp-badge-new">New</span>}
+
+            <h1 className="pdp-title">{product.name}</h1>
+
+            <div className="pdp-sold-line">
+              <span>🔥</span>
+              <span>
+                <strong>15</strong> sold in last 12 hours
+              </span>
+            </div>
+
+            <div className="pdp-price-row">
+              <span className="pdp-price">
+                Rs. {sellingPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+              {hasDiscount && (
+                <>
+                  <span className="pdp-compare-price">
+                    Rs. {originalPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                  <span className="pdp-discount-pill">-{discountPct}%</span>
+                </>
+              )}
+            </div>
+
+            <div className="pdp-viewing-line">
+              <span>👁</span>
+              <span>
+                <strong>40</strong> people are viewing this right now
+              </span>
+            </div>
+
+            {/* Color Variant Swatches */}
+            <div className="pdp-variant-label">
+              Colors: <strong>{selectedColor}</strong>
+            </div>
+            <div className="pdp-swatches">
+              {COLOR_VARIANTS.map((color) => (
+                <button
+                  key={color}
+                  type="button"
+                  onClick={() => setSelectedColor(color)}
+                  className={`pdp-swatch-btn ${selectedColor === color ? 'active' : ''}`}
+                >
+                  {color}
+                </button>
+              ))}
+            </div>
+
+            {/* Ask a Question & Share */}
+            <div className="pdp-helper-links">
+              <button
+                type="button"
+                className="pdp-link-btn"
+                onClick={() => alert('For custom sizing or bulk inquiries, reach us at info@bilberryfurnishing.com')}
+              >
+                <span>?</span>
+                <span>Ask a question</span>
+              </button>
+              <button type="button" className="pdp-link-btn" onClick={handleShare}>
+                <span>⇪</span>
+                <span>{copiedLink ? 'Link Copied!' : 'Share'}</span>
+              </button>
+            </div>
+
+            {/* Low Stock Alert */}
+            {stockCount > 0 && (
+              <div className="pdp-stock-warning">
+                Hurry up! Only <strong>{stockCount} item(s)</strong> left in stock
+              </div>
+            )}
+
+            {/* Quantity + Add to Cart + Wishlist/Compare Circles */}
+            {/* Quantity + Add to Cart + Wishlist/Compare Circles */}
+            <div className="pdp-cart-row">
+              <div className="pdp-qty-box">
+                <button
+                  type="button"
+                  onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                  aria-label="Decrease quantity"
+                >
+                  −
+                </button>
+                <span>{quantity}</span>
+                <button
+                  type="button"
+                  onClick={() => setQuantity((q) => q + 1)}
+                  aria-label="Increase quantity"
+                >
+                  +
+                </button>
+              </div>
+
+              <button
+                type="button"
+                className="pdp-add-btn"
+                disabled={stockCount === 0}
+                onClick={() =>
+                  onAddToCart && onAddToCart(buildCartPayload(), quantity, { openDrawer: true })
+                }
+              >
+                {stockCount === 0 ? 'Out of Stock' : 'Add to Cart'}
+              </button>
+
+              <button
+                type="button"
+                className="pdp-icon-circle"
+                onClick={() => onToggleWishlist && onToggleWishlist(product)}
+                title="Save to Wishlist"
+                aria-label="Save to Wishlist"
+              >
+                <span style={{ color: isWishlisted ? '#D9383A' : '#1A1A1A', fontSize: '16px' }}>
+                  {isWishlisted ? '♥' : '♡'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="pdp-icon-circle"
+                onClick={handleShare}
+                title="Share product"
+                aria-label="Share product"
+              >
+                <span>⇄</span>
+              </button>
+            </div>
+
+            {/* Primary Buy It Now Button */}
+            {stockCount > 0 && (
+              <button type="button" className="pdp-buy-now-btn" onClick={handleBuyNow}>
+                Buy it now
+              </button>
+            )}
+
+            {/* Primary Buy It Now Button */}
+            {stockCount > 0 && (
+              <button
+                type="button"
+                className="pdp-add-btn"
+                disabled={stockCount === 0}
+                onClick={() =>
+                  onAddToCart && onAddToCart(buildCartPayload(), quantity, { openDrawer: true })
+                }
+              >
+                {stockCount === 0 ? 'Out of Stock' : 'Add to Cart'}
+              </button>
+            )}
+
+            {/* Availability & Vendor */}
+            <div className="pdp-meta-list">
+              <div className="pdp-meta-row">
+                <span className="pdp-meta-label">Available:</span>
+                <span>{stockCount > 0 ? 'Instock' : 'Out of Stock'}</span>
+              </div>
+              <div className="pdp-meta-row">
+                <span className="pdp-meta-label">Vendor:</span>
+                <span>{product.craft_origin || 'Bilberry home & hangers'}</span>
+              </div>
+            </div>
+
+            {/* Delivery & International Shipping Cards */}
+            <div className="pdp-shipping-grid">
+              <div className="pdp-shipping-card">
+                <div>🚚</div>
+                <strong>Estimated Delivery Time: 7 working days.</strong>
+                <span>May vary based on location and shipping method</span>
+              </div>
+              <div className="pdp-shipping-card">
+                <div>✈</div>
+                <strong>International shipping</strong>
+                <span>
+                  charges will be additional and calculated based on the destination country&apos;s
+                  regulations and the parcel&apos;s weight.
+                </span>
+              </div>
+            </div>
+
+            {/* Guaranteed Safe Checkout Strip */}
+            <div className="pdp-safe-checkout">
+              <div className="pdp-safe-checkout-title">Guaranteed Safe Checkout:</div>
+              <div className="pdp-payment-badges">
+                <span className="pdp-pay-pill">🔒 SSL SECURE</span>
+                <span className="pdp-pay-pill">UPI / CARDS</span>
+                <span className="pdp-pay-pill">VISA</span>
+                <span className="pdp-pay-pill">MASTERCARD</span>
+                <span className="pdp-pay-pill">AMEX</span>
+              </div>
+            </div>
+
+            {/* Accordions */}
+            <div>
+              <div className="pdp-accordion-item">
+                <button
+                  type="button"
+                  className="pdp-accordion-trigger"
+                  onClick={() => toggleAccordion('description')}
+                >
+                  <span>Description</span>
+                  <span>{openAccordions.description ? '−' : '+'}</span>
+                </button>
+                {openAccordions.description && (
+                  <div className="pdp-accordion-body">
+                    {product.description ||
+                      `Thoughtfully crafted ${product.name} designed for everyday warmth, breathable comfort, and refined bedroom styling.`}
+                  </div>
+                )}
+              </div>
+
+              <div className="pdp-accordion-item">
+                <button
+                  type="button"
+                  className="pdp-accordion-trigger"
+                  onClick={() => toggleAccordion('shipping')}
+                >
+                  <span>Shipping</span>
+                  <span>{openAccordions.shipping ? '−' : '+'}</span>
+                </button>
+                {openAccordions.shipping && (
+                  <div className="pdp-accordion-body">
+                    Orders dispatch within 24–48 business hours and typically arrive in 5–7 working
+                    days across India.
+                  </div>
+                )}
+              </div>
+
+              <div className="pdp-accordion-item">
+                <button
+                  type="button"
+                  className="pdp-accordion-trigger"
+                  onClick={() => toggleAccordion('returns')}
+                >
+                  <span>Return Policies</span>
+                  <span>{openAccordions.returns ? '−' : '+'}</span>
+                </button>
+                {openAccordions.returns && (
+                  <div className="pdp-accordion-body">
+                    Easy replacement support is available if an item arrives damaged or with a
+                    manufacturing defect. Please record an unboxing video upon delivery.
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
+
+      {/* Long-Form Editorial Description Section */}
+      <article className="pdp-editorial-section">
+        <h2>About the Product</h2>
+        <p>
+          Make every bedroom feel special with our <strong>{product.name}</strong>, thoughtfully
+          designed with refined detailing and balanced colour combinations.
+        </p>
+        <p>
+          Crafted to bring together coordinated textures, soft drape, and lasting comfort, this
+          piece elevates everyday bedrooms, guest suites, and special gifting occasions.
+        </p>
+
+        <h2>Available Colour Combinations</h2>
+        <ul>
+          {COLOR_VARIANTS.map((c) => (
+            <li key={c}>{c}</li>
+          ))}
+        </ul>
+
+        <h2>Product Highlights</h2>
+        <ul>
+          <li>{product.material || 'Soft, breathable weave with refined finishing'}</li>
+          <li>Coordinated aesthetic suited for modern &amp; classic interiors</li>
+          <li>Skin-friendly surface designed for year-round comfort</li>
+          <li>Easy care and durable stitching for long-term use</li>
+        </ul>
+
+        <h2>What&apos;s Included?</h2>
+        <ul>
+          <li>1. Primary {product.name} — Crafted for a clean, structured drape</li>
+          <li>2. Coordinated Pillow / Cushion Covers — Matching edge finish</li>
+        </ul>
+
+        <h2>Perfect For</h2>
+        <ul>
+          <li>Wedding and anniversary gifting</li>
+          <li>Home makeovers and housewarmings</li>
+          <li>Everyday luxury bedroom styling</li>
+        </ul>
+
+        <h2>Why Shop at Bilberry Home &amp; Hangers?</h2>
+        <ul>
+          <li>Thoughtfully curated home &amp; bedding essentials at fair prices</li>
+          <li>Reliable nationwide shipping and attentive customer support</li>
+          <li>
+            <strong>Care Instructions:</strong>{' '}
+            {product.care_instructions ||
+              'Gentle machine wash cold with mild detergent. Do not bleach; dry in shade.'}
+          </li>
+        </ul>
+      </article>
+
+      {/* Sand Band 1: 3-Column Guarantee Strip */}
+      <div className="pdp-sand-band">
+        <div className="pdp-sand-3col">
+          <div>
+            <div style={{ fontSize: '22px', marginBottom: '6px' }}>📦</div>
+            <div style={{ fontWeight: 700, fontSize: '14px', marginBottom: '4px' }}>Free Shipping</div>
+            <div style={{ fontSize: '12px', color: '#4A4744' }}>
+              Enjoy free shipping and transparent delivery timelines across orders.
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: '22px', marginBottom: '6px' }}>✓</div>
+            <div style={{ fontWeight: 700, fontSize: '14px', marginBottom: '4px' }}>
+              Quality &amp; Replacement
+            </div>
+            <div style={{ fontSize: '12px', color: '#4A4744' }}>
+              Easy assistance on damaged or defective items upon delivery.
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: '22px', marginBottom: '6px' }}>💬</div>
+            <div style={{ fontWeight: 700, fontSize: '14px', marginBottom: '4px' }}>Support Online</div>
+            <div style={{ fontSize: '12px', color: '#4A4744' }}>
+              We support customers 24/7—reach out anytime for assistance.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Recently Viewed Grid */}
+      {recentlyViewed.length > 0 && (
+        <section className="pdp-recently-viewed">
+          <h2 style={{ fontSize: '28px', fontWeight: 700, margin: '0 0 6px' }}>Recently Viewed</h2>
+          <p style={{ fontSize: '13px', color: '#6E6A65', margin: 0 }}>
+            Explore your recently viewed items, blending quality and style for a refined living experience.
+          </p>
+
+          <div className="pdp-rv-grid">
+            {recentlyViewed.map((item) => {
+              const itemWish = wishlist.some((w) => w.product_id === item.product_id);
+              return (
+                <div
+                  key={item.product_id}
+                  onClick={() => navigate(`/products/${item.product_id}`)}
+                  style={{ cursor: 'pointer' }}
+                >
+                  <div
+                    style={{
+                      position: 'relative',
+                      borderRadius: '14px',
+                      overflow: 'hidden',
+                      aspectRatio: '1 / 1.05',
+                      backgroundColor: '#F6F1EB',
+                      marginBottom: '12px'
+                    }}
+                  >
+                    <img
+                      src={item.image_url || baseImg}
+                      alt={item.name}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleWishlist && onToggleWishlist(item);
+                      }}
+                      style={{
+                        position: 'absolute',
+                        top: '10px',
+                        right: '10px',
+                        width: '32px',
+                        height: '32px',
+                        borderRadius: '50%',
+                        border: 'none',
+                        background: '#FFFFFF',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <span style={{ color: itemWish ? '#D9383A' : '#1A1A1A' }}>
+                        {itemWish ? '♥' : '♡'}
+                      </span>
+                    </button>
+                  </div>
+                  <div style={{ fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>{item.name}</div>
+                  <div style={{ fontSize: '13px', fontWeight: 600 }}>
+                    Rs. {Number(item.base_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Sand Band 2: 4-Column Values Strip */}
+      <div className="pdp-sand-band">
+        <div className="pdp-sand-4col">
+          <div>
+            <div style={{ fontSize: '20px', marginBottom: '6px' }}>🏅</div>
+            <div style={{ fontWeight: 700, fontSize: '14px', marginBottom: '4px' }}>Amazing Product</div>
+            <div style={{ fontSize: '12px', color: '#4A4744', lineHeight: 1.6 }}>
+              We use thoughtful materials and craft to give each product the attention it deserves.
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: '20px', marginBottom: '6px' }}>₹</div>
+            <div style={{ fontWeight: 700, fontSize: '14px', marginBottom: '4px' }}>Economic pricing</div>
+            <div style={{ fontSize: '12px', color: '#4A4744', lineHeight: 1.6 }}>
+              Quality comes with a price—and with us, it&apos;s crafted to stay accessible.
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: '20px', marginBottom: '6px' }}>🌿</div>
+            <div style={{ fontWeight: 700, fontSize: '14px', marginBottom: '4px' }}>Sustainability</div>
+            <div style={{ fontSize: '12px', color: '#4A4744', lineHeight: 1.6 }}>
+              Committed to responsible sourcing and durable home textiles.
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: '20px', marginBottom: '6px' }}>💬</div>
+            <div style={{ fontWeight: 700, fontSize: '14px', marginBottom: '4px' }}>Empowerment</div>
+            <div style={{ fontSize: '12px', color: '#4A4744', lineHeight: 1.6 }}>
+              Supporting skilled artisans and workshop teams with care.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Shop From Reels */}
+      <section className="pdp-reels-section">
+        <h2 style={{ fontSize: '28px', fontWeight: 700, margin: 0 }}>Shop From Reels</h2>
+        <div className="pdp-reels-grid">
+          {REEL_ITEMS.map((reel) => (
+            <div key={reel.id} className="pdp-reel-card" onClick={() => navigate('/')}>
+              <img src={reel.image} alt={reel.title} />
+              <div
+                style={{
+                  position: 'absolute',
+                  top: '50%',
+                  left: '50%',
+                  transform: 'translate(-50%, -50%)',
+                  width: '42px',
+                  height: '42px',
+                  borderRadius: '50%',
+                  background: 'rgba(255,255,255,0.9)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: '14px'
+                }}
+              >
+                ▶
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Happy Faces Strip */}
+      <section className="pdp-faces-section">
+        <h2 style={{ fontSize: '28px', fontWeight: 700, margin: 0 }}>
+          Happy Faces at Bilberry Furnishing!
+        </h2>
+        <div className="pdp-faces-grid">
+          {HAPPY_FACES.map((photo, i) => (
+            <div key={i} className="pdp-face-card">
+              <img src={photo} alt={`Happy customer ${i + 1}`} />
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
-};
-
-export default ProductDetail;
+}

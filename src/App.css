@@ -212,3 +212,49 @@ h1, h2, h3, .editorial-heading {
     bottom: 24px;
   }
 }
+
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+:root {
+  --bg-page: #FFFFFF;
+  --bg-sand: #E6D8C7;
+  --bg-sand-light: #F6F1EB;
+  --text-primary: #1A1A1A;
+  --text-muted: #6E6A65;
+  --border-light: #EAE4DC;
+  --badge-red: #D9383A;
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: 'Playfair Display', Georgia, serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+@keyframes bilberryMarquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.bilberry-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: bilberryMarquee 26s linear infinite;
+}
+
+.bilberry-marquee-track:hover {
+  animation-play-state: paused;
+}
+

@@ -1,33 +1,45 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://furniture-backend.onrender.com';
+import { API_BASE_URL } from './config';
+
+const CATEGORY_OPTIONS = {
+  Bedsheets: ['Summer Bedsheets', 'Winter Bedsheets', 'Kids Bedsheets', 'Traditional Bedsheets'],
+  'AC Comforters': ['Soyabean Comforter', 'Tensil Silk Comforter', 'Solid Pastel Comforter', 'Embroidered Comforter'],
+  'Bathroom Accessories': ['Bath Robes', 'Turby Towels', 'Towels'],
+  Blankets: ['Plush Fur Blanket', 'Winter Quilt'],
+  'Chair Covers': ['Elegant Chair Covers', 'Dining Covers']
+};
+
 export default function AdminDashboard({ activeTab = 'products', setActiveTab }) {
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [currentSubTab, setCurrentSubTab] = useState('inventory'); // 'inventory' or 'add'
+  const [currentSubTab, setCurrentSubTab] = useState('inventory');
+  const [statusMsg, setStatusMsg] = useState('');
 
   const [newProduct, setNewProduct] = useState({
     name: '',
     sku: '',
+    category: 'Bedsheets',
+    sub_category: 'Summer Bedsheets',
     base_price: '',
+    original_price: '',
     stock_quantity: 10,
+    is_new_arrival: true,
     material: '',
     craft_origin: '',
     care_instructions: '',
-    image_url: ''
+    image_url: '',
+    video_url: ''
   });
 
-  const [statusMsg, setStatusMsg] = useState('');
-
- const fetchData = async () => {
+  const fetchData = async () => {
     setLoading(true);
     try {
       const prodRes = await axios.get(`${API_BASE_URL}/api/products`);
       const prodData = Array.isArray(prodRes.data) ? prodRes.data : (prodRes.data.products || []);
       setProducts(prodData);
 
-      // Make sure this points to /api/admin/orders
       const orderRes = await axios.get(`${API_BASE_URL}/api/admin/orders`);
       const orderData = Array.isArray(orderRes.data) ? orderRes.data : (orderRes.data.orders || []);
       setOrders(orderData);
@@ -42,6 +54,15 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
     fetchData();
   }, []);
 
+  const handleCategoryChange = (selectedCategory) => {
+    const defaultSub = CATEGORY_OPTIONS[selectedCategory]?.[0] || '';
+    setNewProduct({
+      ...newProduct,
+      category: selectedCategory,
+      sub_category: defaultSub
+    });
+  };
+
   const handleAddProduct = async (e) => {
     e.preventDefault();
     setStatusMsg('');
@@ -53,6 +74,7 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
           ...newProduct,
           sku: newProduct.sku || `SKU-${Date.now()}`,
           base_price: parseFloat(newProduct.base_price),
+          original_price: newProduct.original_price ? parseFloat(newProduct.original_price) : null,
           stock_quantity: parseInt(newProduct.stock_quantity, 10)
         },
         { headers: token ? { Authorization: `Bearer ${token}` } : {} }
@@ -61,14 +83,19 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
       setNewProduct({
         name: '',
         sku: '',
+        category: 'Bedsheets',
+        sub_category: 'Summer Bedsheets',
         base_price: '',
+        original_price: '',
         stock_quantity: 10,
+        is_new_arrival: true,
         material: '',
         craft_origin: '',
         care_instructions: '',
-        image_url: ''
+        image_url: '',
+        video_url: ''
       });
-      setStatusMsg('New studio piece added successfully.');
+      setStatusMsg('New product published to storefront.');
       setCurrentSubTab('inventory');
       fetchData();
     } catch (err) {
@@ -77,13 +104,12 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
     }
   };
 
- const handleDeleteProduct = async (productId, productName) => {
-    const confirmed = window.confirm(`Remove "${productName}" permanently from the studio catalog?`);
+  const handleDeleteProduct = async (productId, productName) => {
+    const confirmed = window.confirm(`Remove "${productName}" permanently from the catalog?`);
     if (!confirmed) return;
 
     try {
       const token = localStorage.getItem('studio_token');
-      // Pass productId directly (e.g., 102 instead of #102)
       await axios.delete(`${API_BASE_URL}/api/products/${productId}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
@@ -95,11 +121,18 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
     }
   };
 
+  // Live discount calculation preview
+  const selling = parseFloat(newProduct.base_price);
+  const mrp = parseFloat(newProduct.original_price);
+  const discountPreview =
+    mrp > selling && selling > 0 ? Math.round(((mrp - selling) / mrp) * 100) : null;
+
   const inputStyle = {
     width: '100%',
     padding: '12px 14px',
     backgroundColor: '#FFF',
     border: '1px solid #DFD8CC',
+    borderRadius: '8px',
     fontSize: '13px',
     color: '#2C2A29',
     outline: 'none'
@@ -114,20 +147,21 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
     marginBottom: '6px'
   };
 
-  // Determine active view based on sidebar selection or internal sub-tabs
   const currentView = activeTab;
 
-   
- return (
+  return (
     <div style={{ maxWidth: '1200px' }}>
       {statusMsg && (
-        <div style={{
-          padding: '12px 18px',
-          backgroundColor: '#F2EDE4',
-          border: '1px solid #2C2A29',
-          fontSize: '13px',
-          marginBottom: '24px'
-        }}>
+        <div
+          style={{
+            padding: '12px 18px',
+            backgroundColor: '#F2EDE4',
+            border: '1px solid #2C2A29',
+            borderRadius: '8px',
+            fontSize: '13px',
+            marginBottom: '24px'
+          }}
+        >
           {statusMsg}
         </div>
       )}
@@ -137,11 +171,11 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
         <div>
           <h1 style={{ fontSize: '28px', fontWeight: 400, marginBottom: '28px' }}>Studio Overview</h1>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '24px', marginBottom: '40px' }}>
-            <div style={{ backgroundColor: '#F2EDE4', padding: '28px', border: '1px solid #DFD8CC' }}>
+            <div style={{ backgroundColor: '#F2EDE4', padding: '28px', borderRadius: '14px', border: '1px solid #DFD8CC' }}>
               <span style={labelStyle}>Active Catalog Pieces</span>
               <div style={{ fontSize: '32px', marginTop: '8px' }}>{products.length}</div>
             </div>
-            <div style={{ backgroundColor: '#F2EDE4', padding: '28px', border: '1px solid #DFD8CC' }}>
+            <div style={{ backgroundColor: '#F2EDE4', padding: '28px', borderRadius: '14px', border: '1px solid #DFD8CC' }}>
               <span style={labelStyle}>Total Orders Received</span>
               <div style={{ fontSize: '32px', marginTop: '8px' }}>{orders.length}</div>
             </div>
@@ -158,10 +192,11 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
               <button
                 onClick={() => setCurrentSubTab('inventory')}
                 style={{
-                  padding: '10px 18px',
-                  backgroundColor: currentSubTab === 'inventory' ? '#2C2A29' : 'transparent',
-                  color: currentSubTab === 'inventory' ? '#FAF8F5' : '#2C2A29',
-                  border: '1px solid #2C2A29',
+                  padding: '10px 20px',
+                  backgroundColor: currentSubTab === 'inventory' ? '#1A1A1A' : 'transparent',
+                  color: currentSubTab === 'inventory' ? '#FAF8F5' : '#1A1A1A',
+                  border: '1px solid #1A1A1A',
+                  borderRadius: '999px',
                   fontSize: '11px',
                   letterSpacing: '1.5px',
                   textTransform: 'uppercase',
@@ -173,10 +208,11 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
               <button
                 onClick={() => setCurrentSubTab('add')}
                 style={{
-                  padding: '10px 18px',
-                  backgroundColor: currentSubTab === 'add' ? '#2C2A29' : 'transparent',
-                  color: currentSubTab === 'add' ? '#FAF8F5' : '#2C2A29',
-                  border: '1px solid #2C2A29',
+                  padding: '10px 20px',
+                  backgroundColor: currentSubTab === 'add' ? '#1A1A1A' : 'transparent',
+                  color: currentSubTab === 'add' ? '#FAF8F5' : '#1A1A1A',
+                  border: '1px solid #1A1A1A',
+                  borderRadius: '999px',
                   fontSize: '11px',
                   letterSpacing: '1.5px',
                   textTransform: 'uppercase',
@@ -194,13 +230,15 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
               style={{
                 backgroundColor: '#F2EDE4',
                 padding: '36px',
+                borderRadius: '16px',
                 border: '1px solid #DFD8CC'
               }}
             >
-              <h3 style={{ fontSize: '16px', fontWeight: 400, letterSpacing: '1.5px', textTransform: 'uppercase', marginTop: 0, marginBottom: '20px' }}>
-                Add New Studio Piece
+              <h3 style={{ fontSize: '16px', fontWeight: 400, letterSpacing: '1.5px', textTransform: 'uppercase', marginTop: 0, marginBottom: '24px' }}>
+                Add New Storefront Product
               </h3>
 
+              {/* Row 1: Name, Category, Sub-Category */}
               <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: '16px', marginBottom: '16px' }}>
                 <div>
                   <label style={labelStyle}>Product Name *</label>
@@ -209,23 +247,70 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
                     required
                     value={newProduct.name}
                     onChange={(e) => setNewProduct({ ...newProduct, name: e.target.value })}
-                    placeholder="e.g. Handwoven Tussar Throw"
+                    placeholder="e.g. Tuckin Embroidered Comforter"
                     style={inputStyle}
                   />
                 </div>
                 <div>
-                  <label style={labelStyle}>Price (₹) *</label>
+                  <label style={labelStyle}>Category *</label>
+                  <select
+                    value={newProduct.category}
+                    onChange={(e) => handleCategoryChange(e.target.value)}
+                    style={inputStyle}
+                  >
+                    {Object.keys(CATEGORY_OPTIONS).map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label style={labelStyle}>Sub-Category</label>
+                  <select
+                    value={newProduct.sub_category}
+                    onChange={(e) => setNewProduct({ ...newProduct, sub_category: e.target.value })}
+                    style={inputStyle}
+                  >
+                    {(CATEGORY_OPTIONS[newProduct.category] || []).map((sub) => (
+                      <option key={sub} value={sub}>
+                        {sub}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Row 2: Selling Price, MRP (Original Price), Stock Qty */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px', marginBottom: '16px' }}>
+                <div>
+                  <label style={labelStyle}>Selling Price (₹) *</label>
                   <input
                     type="number"
                     required
                     value={newProduct.base_price}
                     onChange={(e) => setNewProduct({ ...newProduct, base_price: e.target.value })}
-                    placeholder="6500"
+                    placeholder="2350"
                     style={inputStyle}
                   />
                 </div>
                 <div>
-                  <label style={labelStyle}>Stock Qty</label>
+                  <label style={labelStyle}>
+                    Original MRP (₹){' '}
+                    {discountPreview && (
+                      <span style={{ color: '#C62828', fontWeight: 600 }}>(-{discountPreview}% OFF)</span>
+                    )}
+                  </label>
+                  <input
+                    type="number"
+                    value={newProduct.original_price}
+                    onChange={(e) => setNewProduct({ ...newProduct, original_price: e.target.value })}
+                    placeholder="4240 (Optional for discount badge)"
+                    style={inputStyle}
+                  />
+                </div>
+                <div>
+                  <label style={labelStyle}>Stock Qty (0 = Out of Stock)</label>
                   <input
                     type="number"
                     value={newProduct.stock_quantity}
@@ -235,37 +320,60 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
+              {/* Row 3: Material, Craft Origin, SKU */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px', marginBottom: '16px' }}>
                 <div>
-                  <label style={labelStyle}>Craft Origin</label>
-                  <input
-                    type="text"
-                    value={newProduct.craft_origin}
-                    onChange={(e) => setNewProduct({ ...newProduct, craft_origin: e.target.value })}
-                    placeholder="e.g. Maheshwar Handlooms"
-                    style={inputStyle}
-                  />
-                </div>
-                <div>
-                  <label style={labelStyle}>Material & Composition</label>
+                  <label style={labelStyle}>Material & Fabric</label>
                   <input
                     type="text"
                     value={newProduct.material}
                     onChange={(e) => setNewProduct({ ...newProduct, material: e.target.value })}
-                    placeholder="e.g. 100% Seasoned Teak Wood"
+                    placeholder="e.g. 100% Organic Soyabean Fiber"
+                    style={inputStyle}
+                  />
+                </div>
+                <div>
+                  <label style={labelStyle}>Craft Origin / Collection</label>
+                  <input
+                    type="text"
+                    value={newProduct.craft_origin}
+                    onChange={(e) => setNewProduct({ ...newProduct, craft_origin: e.target.value })}
+                    placeholder="e.g. Bilberry Luxury Edition"
+                    style={inputStyle}
+                  />
+                </div>
+                <div>
+                  <label style={labelStyle}>SKU Code</label>
+                  <input
+                    type="text"
+                    value={newProduct.sku}
+                    onChange={(e) => setNewProduct({ ...newProduct, sku: e.target.value })}
+                    placeholder="Auto-generated if blank"
                     style={inputStyle}
                   />
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '24px' }}>
+              {/* Row 4: Image URL, Video URL, Care Instructions */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px', marginBottom: '20px' }}>
                 <div>
-                  <label style={labelStyle}>Image URL</label>
+                  <label style={labelStyle}>Product Image URL *</label>
                   <input
                     type="text"
+                    required
                     value={newProduct.image_url}
                     onChange={(e) => setNewProduct({ ...newProduct, image_url: e.target.value })}
                     placeholder="https://images.unsplash.com/..."
+                    style={inputStyle}
+                  />
+                </div>
+                <div>
+                  <label style={labelStyle}>Reel / Video URL (Optional)</label>
+                  <input
+                    type="text"
+                    value={newProduct.video_url}
+                    onChange={(e) => setNewProduct({ ...newProduct, video_url: e.target.value })}
+                    placeholder="https://...mp4 (For Shop From Video)"
                     style={inputStyle}
                   />
                 </div>
@@ -275,20 +383,34 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
                     type="text"
                     value={newProduct.care_instructions}
                     onChange={(e) => setNewProduct({ ...newProduct, care_instructions: e.target.value })}
-                    placeholder="e.g. Wipe with soft dry cloth"
+                    placeholder="e.g. Gentle machine wash cold"
                     style={inputStyle}
                   />
                 </div>
+              </div>
+
+              {/* Row 5: New Arrival Checkbox */}
+              <div style={{ marginBottom: '24px' }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: '#2C2A29', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={newProduct.is_new_arrival}
+                    onChange={(e) => setNewProduct({ ...newProduct, is_new_arrival: e.target.checked })}
+                    style={{ width: '16px', height: '16px', accentColor: '#1A1A1A' }}
+                  />
+                  Feature in "New Arrivals" section on Homepage
+                </label>
               </div>
 
               <div style={{ display: 'flex', gap: '12px' }}>
                 <button
                   type="submit"
                   style={{
-                    padding: '14px 28px',
-                    backgroundColor: '#2C2A29',
+                    padding: '14px 32px',
+                    backgroundColor: '#1A1A1A',
                     color: '#FAF8F5',
                     border: 'none',
+                    borderRadius: '999px',
                     fontSize: '11px',
                     letterSpacing: '1.8px',
                     textTransform: 'uppercase',
@@ -303,8 +425,9 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
                   style={{
                     padding: '14px 28px',
                     backgroundColor: 'transparent',
-                    color: '#2C2A29',
-                    border: '1px solid #2C2A29',
+                    color: '#1A1A1A',
+                    border: '1px solid #1A1A1A',
+                    borderRadius: '999px',
                     fontSize: '11px',
                     letterSpacing: '1.8px',
                     textTransform: 'uppercase',
@@ -316,14 +439,14 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
               </div>
             </form>
           ) : (
-            <div style={{ backgroundColor: '#FFF', border: '1px solid #DFD8CC' }}>
+            <div style={{ backgroundColor: '#FFF', border: '1px solid #DFD8CC', borderRadius: '14px', overflow: 'hidden' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
                 <thead>
                   <tr style={{ backgroundColor: '#F2EDE4', borderBottom: '1px solid #DFD8CC', fontSize: '11px', letterSpacing: '1.5px', textTransform: 'uppercase', color: '#6B655E' }}>
                     <th style={{ padding: '16px' }}>ID</th>
-                    <th style={{ padding: '16px' }}>Product Name</th>
-                    <th style={{ padding: '16px' }}>SKU</th>
-                    <th style={{ padding: '16px' }}>Base Price</th>
+                    <th style={{ padding: '16px' }}>Product</th>
+                    <th style={{ padding: '16px' }}>Category</th>
+                    <th style={{ padding: '16px' }}>Price / MRP</th>
                     <th style={{ padding: '16px' }}>Stock</th>
                     <th style={{ padding: '16px', textAlign: 'right' }}>Actions</th>
                   </tr>
@@ -334,34 +457,55 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
                   ) : products.length === 0 ? (
                     <tr><td colSpan="6" style={{ padding: '24px', textAlign: 'center', color: '#6B655E' }}>No products found.</td></tr>
                   ) : (
-                    products.map((prod) => (
-                      <tr key={prod.product_id} style={{ borderBottom: '1px solid #F0ECE1', fontSize: '14px' }}>
-                        <td style={{ padding: '16px', color: '#6B655E' }}>#{prod.product_id}</td>
-                        <td style={{ padding: '16px', fontWeight: 500 }}>{prod.name}</td>
-                        <td style={{ padding: '16px', color: '#6B655E' }}>{prod.sku || '—'}</td>
-                        <td style={{ padding: '16px' }}>₹{Number(prod.base_price || 0).toLocaleString()}</td>
-                        <td style={{ padding: '16px', color: prod.stock_quantity > 0 ? '#2E7D32' : '#C62828' }}>
-                          {prod.stock_quantity > 0 ? `${prod.stock_quantity} in stock` : 'Out of stock'}
-                        </td>
-                        <td style={{ padding: '16px', textAlign: 'right', display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-                          <button
-                            onClick={() => handleDeleteProduct(prod.product_id, prod.name)}
-                            style={{
-                              padding: '6px 12px',
-                              backgroundColor: 'transparent',
-                              border: '1px solid #A94442',
-                              color: '#A94442',
-                              fontSize: '11px',
-                              letterSpacing: '1px',
-                              textTransform: 'uppercase',
-                              cursor: 'pointer'
-                            }}
-                          >
-                            Delete
-                          </button>
-                        </td>
-                      </tr>
-                    ))
+                    products.map((prod) => {
+                      const hasDiscount = Number(prod.original_price) > Number(prod.base_price);
+                      return (
+                        <tr key={prod.product_id} style={{ borderBottom: '1px solid #F0ECE1', fontSize: '14px' }}>
+                          <td style={{ padding: '16px', color: '#6B655E' }}>#{prod.product_id}</td>
+                          <td style={{ padding: '16px', fontWeight: 500 }}>
+                            {prod.name}
+                            {prod.is_new_arrival && (
+                              <span style={{ marginLeft: '8px', fontSize: '10px', padding: '2px 8px', backgroundColor: '#F2EDE4', borderRadius: '999px', color: '#6B655E' }}>
+                                New
+                              </span>
+                            )}
+                          </td>
+                          <td style={{ padding: '16px', color: '#6B655E', fontSize: '13px' }}>
+                            {prod.category || 'Bedsheets'}
+                            {prod.sub_category ? ` • ${prod.sub_category}` : ''}
+                          </td>
+                          <td style={{ padding: '16px' }}>
+                            <span>Rs. {Number(prod.base_price || 0).toLocaleString()}</span>
+                            {hasDiscount && (
+                              <span style={{ marginLeft: '8px', textDecoration: 'line-through', color: '#9E968E', fontSize: '12px' }}>
+                                Rs. {Number(prod.original_price).toLocaleString()}
+                              </span>
+                            )}
+                          </td>
+                          <td style={{ padding: '16px', color: prod.stock_quantity > 0 ? '#2E7D32' : '#C62828' }}>
+                            {prod.stock_quantity > 0 ? `${prod.stock_quantity} in stock` : 'Out of stock'}
+                          </td>
+                          <td style={{ padding: '16px', textAlign: 'right' }}>
+                            <button
+                              onClick={() => handleDeleteProduct(prod.product_id, prod.name)}
+                              style={{
+                                padding: '6px 14px',
+                                backgroundColor: 'transparent',
+                                border: '1px solid #A94442',
+                                borderRadius: '999px',
+                                color: '#A94442',
+                                fontSize: '11px',
+                                letterSpacing: '1px',
+                                textTransform: 'uppercase',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              Delete
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -374,7 +518,7 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
       {currentView === 'orders' && (
         <div>
           <h1 style={{ fontSize: '28px', fontWeight: 400, marginBottom: '28px' }}>Customer Orders</h1>
-          <div style={{ backgroundColor: '#FFF', border: '1px solid #DFD8CC' }}>
+          <div style={{ backgroundColor: '#FFF', border: '1px solid #DFD8CC', borderRadius: '14px', overflow: 'hidden' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
               <thead>
                 <tr style={{ backgroundColor: '#F2EDE4', borderBottom: '1px solid #DFD8CC', fontSize: '11px', letterSpacing: '1.5px', textTransform: 'uppercase', color: '#6B655E' }}>
@@ -398,9 +542,9 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
                       <td style={{ padding: '16px' }}>#{order.order_id || order.id}</td>
                       <td style={{ padding: '16px' }}>{order.customer_name || 'Guest'}</td>
                       <td style={{ padding: '16px', color: '#6B655E', maxWidth: '280px' }}>{order.shipping_address || '—'}</td>
-                      <td style={{ padding: '16px' }}>₹{Number(order.total_amount || 0).toLocaleString()}</td>
+                      <td style={{ padding: '16px' }}>Rs. {Number(order.total_amount || 0).toLocaleString()}</td>
                       <td style={{ padding: '16px' }}>
-                        <span style={{ padding: '4px 10px', backgroundColor: '#F2EDE4', fontSize: '11px', letterSpacing: '1px' }}>
+                        <span style={{ padding: '4px 12px', backgroundColor: '#F2EDE4', borderRadius: '999px', fontSize: '11px', letterSpacing: '1px' }}>
                           {order.status || 'Confirmed'}
                         </span>
                       </td>
