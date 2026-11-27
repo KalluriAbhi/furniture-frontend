@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { API_BASE_URL } from './config';
+import { useToast } from './context/ToastContext';
 
 const CATEGORY_OPTIONS = {
   Bedsheets: ['Summer Bedsheets', 'Winter Bedsheets', 'Kids Bedsheets', 'Traditional Bedsheets'],
@@ -10,28 +11,32 @@ const CATEGORY_OPTIONS = {
   'Chair Covers': ['Elegant Chair Covers', 'Dining Covers']
 };
 
+const EMPTY_PRODUCT = {
+  name: '',
+  sku: '',
+  category: 'Bedsheets',
+  sub_category: 'Summer Bedsheets',
+  base_price: '',
+  original_price: '',
+  stock_quantity: 10,
+  is_new_arrival: true,
+  material: '',
+  craft_origin: '',
+  care_instructions: '',
+  image_url: '',
+  video_url: ''
+};
+
 export default function AdminDashboard({ activeTab = 'products', setActiveTab }) {
+  const { showToast } = useToast();
+  const [uploading, setUploading] = useState(false);
+  const [editingProductId, setEditingProductId] = useState(null);
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [currentSubTab, setCurrentSubTab] = useState('inventory');
   const [statusMsg, setStatusMsg] = useState('');
-
-  const [newProduct, setNewProduct] = useState({
-    name: '',
-    sku: '',
-    category: 'Bedsheets',
-    sub_category: 'Summer Bedsheets',
-    base_price: '',
-    original_price: '',
-    stock_quantity: 10,
-    is_new_arrival: true,
-    material: '',
-    craft_origin: '',
-    care_instructions: '',
-    image_url: '',
-    video_url: ''
-  });
+  const [newProduct, setNewProduct] = useState(EMPTY_PRODUCT);
 
   const fetchData = async () => {
     setLoading(true);
@@ -54,6 +59,44 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
     fetchData();
   }, []);
 
+  const handleImageUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const formData = new FormData();
+    formData.append('image', file); // Must match multer's upload.single('image') field name
+
+    try {
+      setUploading(true);
+      const token = localStorage.getItem('studio_token');
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
+
+      const res = await fetch(`${API_BASE_URL}/api/admin/upload-image`, {
+        method: 'POST',
+        headers,
+        body: formData
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Image upload failed');
+
+      const uploadedUrl = data.url || data.imageUrl || data.path;
+      if (!uploadedUrl) throw new Error('Backend did not return an image URL');
+
+      setNewProduct((prev) => ({
+        ...prev,
+        image_url: uploadedUrl
+      }));
+      showToast('Image uploaded!', 'success');
+    } catch (err) {
+      console.error('Upload error:', err);
+      showToast(err.message || 'Image upload failed', 'error');
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
+
   const handleCategoryChange = (selectedCategory) => {
     const defaultSub = CATEGORY_OPTIONS[selectedCategory]?.[0] || '';
     setNewProduct({
@@ -63,44 +106,75 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
     });
   };
 
-  const handleAddProduct = async (e) => {
+  const handleStartEdit = (product) => {
+    const cat = CATEGORY_OPTIONS[product.category] ? product.category : 'Bedsheets';
+    const sub = CATEGORY_OPTIONS[cat].includes(product.sub_category)
+      ? product.sub_category
+      : CATEGORY_OPTIONS[cat][0];
+
+    setEditingProductId(product.product_id);
+    setNewProduct({
+      name: product.name || '',
+      sku: product.sku || '',
+      category: cat,
+      sub_category: sub,
+      base_price: product.base_price ?? '',
+      original_price: product.original_price ?? '',
+      stock_quantity: product.stock_quantity ?? 10,
+      is_new_arrival: Boolean(product.is_new_arrival),
+      material: product.material || '',
+      craft_origin: product.craft_origin || '',
+      care_instructions: product.care_instructions || '',
+      image_url: product.image_url || '',
+      video_url: product.video_url || ''
+    });
+    setStatusMsg('');
+    setCurrentSubTab('add');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleCancelEdit = () => {
+    setEditingProductId(null);
+    setNewProduct(EMPTY_PRODUCT);
+    setCurrentSubTab('inventory');
+  };
+
+  const handleSaveProduct = async (e) => {
     e.preventDefault();
     setStatusMsg('');
+
+    const payload = {
+      ...newProduct,
+      sku: newProduct.sku || `SKU-${Date.now()}`,
+      base_price: parseFloat(newProduct.base_price),
+      original_price: newProduct.original_price !== '' ? parseFloat(newProduct.original_price) : null,
+      stock_quantity: parseInt(newProduct.stock_quantity, 10) || 0
+    };
+
     try {
       const token = localStorage.getItem('studio_token');
-      await axios.post(
-        `${API_BASE_URL}/api/admin/products`,
-        {
-          ...newProduct,
-          sku: newProduct.sku || `SKU-${Date.now()}`,
-          base_price: parseFloat(newProduct.base_price),
-          original_price: newProduct.original_price ? parseFloat(newProduct.original_price) : null,
-          stock_quantity: parseInt(newProduct.stock_quantity, 10)
-        },
-        { headers: token ? { Authorization: `Bearer ${token}` } : {} }
-      );
+      const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
 
-      setNewProduct({
-        name: '',
-        sku: '',
-        category: 'Bedsheets',
-        sub_category: 'Summer Bedsheets',
-        base_price: '',
-        original_price: '',
-        stock_quantity: 10,
-        is_new_arrival: true,
-        material: '',
-        craft_origin: '',
-        care_instructions: '',
-        image_url: '',
-        video_url: ''
-      });
-      setStatusMsg('New product published to storefront.');
+      if (editingProductId) {
+        await axios.put(`${API_BASE_URL}/api/admin/products/${editingProductId}`, payload, config);
+        setStatusMsg(`Updated "${newProduct.name}" on storefront.`);
+        showToast(`Updated "${newProduct.name}"`, 'success');
+      } else {
+        await axios.post(`${API_BASE_URL}/api/admin/products`, payload, config);
+        setStatusMsg('New product published to storefront.');
+        showToast('Product saved!', 'success');
+      }
+
+      setEditingProductId(null);
+      setNewProduct(EMPTY_PRODUCT);
       setCurrentSubTab('inventory');
       fetchData();
     } catch (err) {
-      console.error('Failed to add product:', err);
-      setStatusMsg('Error adding product. Check backend logs.');
+      console.error('Failed to save product:', err);
+      showToast(
+        editingProductId ? 'Error updating product. Check backend logs.' : 'Error adding product. Check backend logs.',
+        'error'
+      );
     }
   };
 
@@ -115,13 +189,17 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
       });
 
       setProducts((prev) => prev.filter((p) => p.product_id !== productId));
+      if (editingProductId === productId) {
+        setEditingProductId(null);
+        setNewProduct(EMPTY_PRODUCT);
+      }
+      showToast(`Removed "${productName}"`, 'info');
     } catch (err) {
       console.error('Failed to delete product:', err);
-      alert('Could not delete product.');
+      showToast('Could not delete product.', 'error');
     }
   };
 
-  // Live discount calculation preview
   const selling = parseFloat(newProduct.base_price);
   const mrp = parseFloat(newProduct.original_price);
   const discountPreview =
@@ -135,7 +213,8 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
     borderRadius: '8px',
     fontSize: '13px',
     color: '#2C2A29',
-    outline: 'none'
+    outline: 'none',
+    boxSizing: 'border-box'
   };
 
   const labelStyle = {
@@ -190,7 +269,12 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
             <h1 style={{ fontSize: '28px', fontWeight: 400, margin: 0 }}>Products & Catalog</h1>
             <div style={{ display: 'flex', gap: '12px' }}>
               <button
-                onClick={() => setCurrentSubTab('inventory')}
+                type="button"
+                onClick={() => {
+                  setEditingProductId(null);
+                  setNewProduct(EMPTY_PRODUCT);
+                  setCurrentSubTab('inventory');
+                }}
                 style={{
                   padding: '10px 20px',
                   backgroundColor: currentSubTab === 'inventory' ? '#1A1A1A' : 'transparent',
@@ -206,11 +290,16 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
                 View Inventory ({products.length})
               </button>
               <button
-                onClick={() => setCurrentSubTab('add')}
+                type="button"
+                onClick={() => {
+                  setEditingProductId(null);
+                  setNewProduct(EMPTY_PRODUCT);
+                  setCurrentSubTab('add');
+                }}
                 style={{
                   padding: '10px 20px',
-                  backgroundColor: currentSubTab === 'add' ? '#1A1A1A' : 'transparent',
-                  color: currentSubTab === 'add' ? '#FAF8F5' : '#1A1A1A',
+                  backgroundColor: currentSubTab === 'add' && !editingProductId ? '#1A1A1A' : 'transparent',
+                  color: currentSubTab === 'add' && !editingProductId ? '#FAF8F5' : '#1A1A1A',
                   border: '1px solid #1A1A1A',
                   borderRadius: '999px',
                   fontSize: '11px',
@@ -226,7 +315,7 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
 
           {currentSubTab === 'add' ? (
             <form
-              onSubmit={handleAddProduct}
+              onSubmit={handleSaveProduct}
               style={{
                 backgroundColor: '#F2EDE4',
                 padding: '36px',
@@ -235,7 +324,7 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
               }}
             >
               <h3 style={{ fontSize: '16px', fontWeight: 400, letterSpacing: '1.5px', textTransform: 'uppercase', marginTop: 0, marginBottom: '24px' }}>
-                Add New Storefront Product
+                {editingProductId ? `Edit Product (#${editingProductId})` : 'Add New Storefront Product'}
               </h3>
 
               {/* Row 1: Name, Category, Sub-Category */}
@@ -354,24 +443,47 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
                 </div>
               </div>
 
-              {/* Row 4: Image URL, Video URL, Care Instructions */}
+              {/* Row 4: Image URL + Upload, Video URL, Care Instructions */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px', marginBottom: '20px' }}>
                 <div>
                   <label style={labelStyle}>Product Image URL *</label>
                   <input
                     type="text"
-                    required
-                    value={newProduct.image_url}
+                    value={newProduct.image_url || ''}
                     onChange={(e) => setNewProduct({ ...newProduct, image_url: e.target.value })}
                     placeholder="https://images.unsplash.com/..."
                     style={inputStyle}
                   />
+                  <div style={{ marginTop: '8px', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/gif"
+                      onChange={handleImageUpload}
+                      disabled={uploading}
+                      style={{ fontSize: '12px' }}
+                    />
+                    {uploading && <span style={{ fontSize: '12px', color: '#6B655E' }}>Uploading...</span>}
+                  </div>
+                  {newProduct.image_url && (
+                    <img
+                      src={newProduct.image_url}
+                      alt="Product preview"
+                      style={{
+                        width: '90px',
+                        height: '90px',
+                        objectFit: 'cover',
+                        marginTop: '10px',
+                        borderRadius: '8px',
+                        border: '1px solid #DFD8CC'
+                      }}
+                    />
+                  )}
                 </div>
                 <div>
                   <label style={labelStyle}>Reel / Video URL (Optional)</label>
                   <input
                     type="text"
-                    value={newProduct.video_url}
+                    value={newProduct.video_url || ''}
                     onChange={(e) => setNewProduct({ ...newProduct, video_url: e.target.value })}
                     placeholder="https://...mp4 (For Shop From Video)"
                     style={inputStyle}
@@ -405,6 +517,7 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
               <div style={{ display: 'flex', gap: '12px' }}>
                 <button
                   type="submit"
+                  disabled={uploading}
                   style={{
                     padding: '14px 32px',
                     backgroundColor: '#1A1A1A',
@@ -414,14 +527,15 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
                     fontSize: '11px',
                     letterSpacing: '1.8px',
                     textTransform: 'uppercase',
-                    cursor: 'pointer'
+                    cursor: uploading ? 'not-allowed' : 'pointer',
+                    opacity: uploading ? 0.6 : 1
                   }}
                 >
-                  Publish to Storefront
+                  {editingProductId ? 'Update Product' : 'Publish to Storefront'}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setCurrentSubTab('inventory')}
+                  onClick={handleCancelEdit}
                   style={{
                     padding: '14px 28px',
                     backgroundColor: 'transparent',
@@ -485,8 +599,27 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
                           <td style={{ padding: '16px', color: prod.stock_quantity > 0 ? '#2E7D32' : '#C62828' }}>
                             {prod.stock_quantity > 0 ? `${prod.stock_quantity} in stock` : 'Out of stock'}
                           </td>
-                          <td style={{ padding: '16px', textAlign: 'right' }}>
+                          <td style={{ padding: '16px', textAlign: 'right', whiteSpace: 'nowrap' }}>
                             <button
+                              type="button"
+                              onClick={() => handleStartEdit(prod)}
+                              style={{
+                                padding: '6px 14px',
+                                marginRight: '8px',
+                                backgroundColor: '#FFFFFF',
+                                border: '1px solid #1A1A1A',
+                                borderRadius: '999px',
+                                color: '#1A1A1A',
+                                fontSize: '11px',
+                                letterSpacing: '1px',
+                                textTransform: 'uppercase',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => handleDeleteProduct(prod.product_id, prod.name)}
                               style={{
                                 padding: '6px 14px',

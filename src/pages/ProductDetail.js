@@ -3,6 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { API_BASE_URL } from '../App';
 import './ProductDetail.css';
+import { useToast } from '../context/ToastContext';
 
 const COLOR_VARIANTS = [
   'Ivory & Porcelain Blue',
@@ -51,7 +52,7 @@ const HAPPY_FACES = [
 export default function ProductDetail({ onAddToCart, wishlist = [], onToggleWishlist }) {
   const { id } = useParams();
   const navigate = useNavigate();
-
+  const { showToast } = useToast();
   const [product, setProduct] = useState(null);
   const [allProducts, setAllProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -186,6 +187,7 @@ export default function ProductDetail({ onAddToCart, wishlist = [], onToggleWish
   const handleShare = () => {
     if (navigator.clipboard) {
       navigator.clipboard.writeText(window.location.href).catch(() => { });
+      showToast('Product link copied to clipboard!', 'info');
     }
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);

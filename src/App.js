@@ -11,6 +11,7 @@ import CartPage from './pages/CartPage';
 import Footer from './components/Footer';
 import Header from './components/Header';
 import CartDrawer from './components/CartDrawer';
+import { ToastProvider, useToast } from './context/ToastContext';
 
 // Production API Base URL (accessible globally in this file)
 export const API_BASE_URL =
@@ -86,6 +87,9 @@ function StorefrontShell({
 
 // Inner App Component wrapped in Router
 function MainApp() {
+
+  const { showToast } = useToast();
+
   const [cart, setCart] = useState(() => {
     const savedCart = localStorage.getItem('studio_cart');
     return savedCart ? JSON.parse(savedCart) : [];
@@ -123,6 +127,12 @@ function MainApp() {
         ? prev.filter((item) => item.product_id !== product.product_id)
         : [...prev, product];
       localStorage.setItem('bilberry_wishlist', JSON.stringify(updated));
+      showToast(
+        exists
+          ? `Removed "${product.name}" from wishlist`
+          : `Saved "${product.name}" to wishlist`,
+        exists ? 'info' : 'success'
+      );
       return updated;
     });
   };
@@ -154,6 +164,14 @@ function MainApp() {
       return updatedCart;
     });
 
+    const cleanName = (comboItem.name || 'Item').replace(/\s*\([^)]+\)$/, '');
+    showToast(
+      qtyToAdd > 1
+        ? `${qtyToAdd} × "${cleanName}" added to your cart`
+        : `"${cleanName}" added to your cart`,
+      'success'
+    );
+
     if (redirectTo) {
       navigate(redirectTo);
     } else if (openDrawer) {
@@ -177,18 +195,25 @@ function MainApp() {
 
   const handleRemoveFromCart = (id) => {
     setCart((prevCart) => {
+      const removed = prevCart.find((item) => item.id === id);
       const updatedCart = prevCart.filter((item) => item.id !== id);
       localStorage.setItem('studio_cart', JSON.stringify(updatedCart));
+      if (removed) {
+        showToast(`Removed "${removed.name}" from cart`, 'info');
+      }
       return updatedCart;
     });
   };
 
-  const handleClearCart = () => {
+  const handleClearCart = ({ silent = false } = {}) => {
     setCart([]);
     localStorage.removeItem('studio_cart');
+    localStorage.removeItem('bilberry_order_note');
+    if (!silent) {
+      showToast('Your cart has been cleared.', 'info');
+    }
     navigate('/');
   };
-
   const totalCartCount = cart.reduce((acc, item) => acc + item.quantity, 0);
 
   const shellProps = {
@@ -463,8 +488,10 @@ function MainApp() {
 
 export default function App() {
   return (
-    <Router>
-      <MainApp />
-    </Router>
+    <ToastProvider>
+      <Router>
+        <MainApp />
+      </Router>
+    </ToastProvider>
   );
 }

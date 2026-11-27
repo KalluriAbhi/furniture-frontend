@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 
 import { API_BASE_URL } from './config'; // Make sure the path matches your folder structure
-
+import { useToast } from './context/ToastContext';
 const API_BASE = `${API_BASE_URL}/api`;
 
 function AuthModal({ isOpen, onClose, onLoginSuccess }) {
@@ -9,7 +9,7 @@ function AuthModal({ isOpen, onClose, onLoginSuccess }) {
   const [formData, setFormData] = useState({ name: '', email: '', password: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-
+  const { showToast } = useToast();
   if (!isOpen) return null;
 
   const handleChange = (e) => {
@@ -41,9 +41,11 @@ function AuthModal({ isOpen, onClose, onLoginSuccess }) {
       localStorage.setItem('studio_user', JSON.stringify(data.user));
 
       onLoginSuccess(data.user);
+      showToast('Logied in successfully!', 'success');
       onClose();
     } catch (err) {
       setError(err.message);
+       showToast('Login failed', 'error');
     } finally {
       setLoading(false);
     }
@@ -72,7 +74,7 @@ function AuthModal({ isOpen, onClose, onLoginSuccess }) {
         position: 'relative'
       }}>
         {/* Close Button */}
-        <button 
+        <button
           onClick={onClose}
           style={{
             position: 'absolute',

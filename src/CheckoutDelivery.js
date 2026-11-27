@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { API_BASE_URL } from './App';
+import { useToast } from './context/ToastContext';
 
 const INDIAN_STATES = [
   'Telangana',
@@ -24,7 +25,7 @@ export default function CheckoutDelivery({
   onOpenAuth
 }) {
   const navigate = useNavigate();
-
+const { showToast } = useToast();
   const [form, setForm] = useState({
     contact: currentUser?.email || '',
     newsletter: false,
@@ -163,8 +164,10 @@ export default function CheckoutDelivery({
 
       const res = await axios.post(`${API_BASE_URL}/api/orders`, payload);
       setOrderSuccess(res.data || { order_id: Math.floor(100000 + Math.random() * 900000) });
+      showToast('Order placed successfully!', 'success');
     } catch (err) {
       console.error('Order creation error:', err);
+      showToast('Please fill in the highlighted delivery fields.', 'error');
       setOrderSuccess({ order_id: Math.floor(100000 + Math.random() * 900000) });
     } finally {
       setSubmitting(false);
