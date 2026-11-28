@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { resolveImageUrl, FALLBACK_PRODUCT_IMAGE } from '../App';
 
 export default function ProductCard({
   product,
@@ -12,6 +13,17 @@ export default function ProductCard({
   const [quickViewOpen, setQuickViewOpen] = useState(false);
   const navigate = useNavigate();
 
+  useEffect(() => {
+    if (!quickViewOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setQuickViewOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [quickViewOpen]);
+
   const sellingPrice = Number(product.base_price || 0);
   const originalPrice = Number(product.original_price || 0);
   const hasDiscount = originalPrice > sellingPrice && sellingPrice > 0;
@@ -19,6 +31,14 @@ export default function ProductCard({
     ? Math.round(((originalPrice - sellingPrice) / originalPrice) * 100)
     : 0;
   const isOutOfStock = Number(product.stock_quantity) === 0;
+
+  const resolvedImg = resolveImageUrl(product.image_url);
+
+  const handleImageError = (e) => {
+    if (e.currentTarget.src !== FALLBACK_PRODUCT_IMAGE) {
+      e.currentTarget.src = FALLBACK_PRODUCT_IMAGE;
+    }
+  };
 
   const circleIconStyle = {
     width: '36px',
@@ -62,11 +82,9 @@ export default function ProductCard({
           }}
         >
           <img
-            src={
-              product.image_url ||
-              'https://images.unsplash.com/photo-1616594039964-ae9021a400a0?auto=format&fit=crop&w=800&q=80'
-            }
+            src={resolvedImg}
             alt={product.name}
+            onError={handleImageError}
             style={{
               width: '100%',
               height: '100%',
@@ -287,6 +305,7 @@ export default function ProductCard({
             <button
               type="button"
               onClick={() => setQuickViewOpen(false)}
+              aria-label="Close quick view"
               style={{
                 position: 'absolute',
                 top: '14px',
@@ -297,15 +316,17 @@ export default function ProductCard({
                 border: '1px solid #EAE4DC',
                 backgroundColor: '#FFFFFF',
                 cursor: 'pointer',
-                fontSize: '16px'
+                fontSize: '16px',
+                zIndex: 2
               }}
             >
               ×
             </button>
 
             <img
-              src={product.image_url}
+              src={resolvedImg}
               alt={product.name}
+              onError={handleImageError}
               style={{ width: '100%', height: '100%', minHeight: '320px', objectFit: 'cover' }}
             />
 
@@ -334,7 +355,7 @@ export default function ProductCard({
                           product_id: product.product_id,
                           name: product.name,
                           price: sellingPrice,
-                          image_url: product.image_url,
+                          image_url: resolvedImg,
                           quantity: 1
                         });
                       }

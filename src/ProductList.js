@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { API_BASE_URL } from './App';
+import { API_BASE_URL, resolveImageUrl, FALLBACK_PRODUCT_IMAGE } from './App';
 import ProductCard from './components/ProductCard';
 
 const BEDSHEET_SUBCATS = [
@@ -135,6 +135,12 @@ const HAPPY_FACES = [
   'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=500&q=80'
 ];
 
+const handleImgFallback = (e) => {
+  if (e.currentTarget.src !== FALLBACK_PRODUCT_IMAGE) {
+    e.currentTarget.src = FALLBACK_PRODUCT_IMAGE;
+  }
+};
+
 export default function ProductList({
   onAddToCart,
   wishlist = [],
@@ -160,7 +166,12 @@ export default function ProductList({
       try {
         const res = await axios.get(`${API_BASE_URL}/api/products`);
         const list = Array.isArray(res.data) ? res.data : res.data.products || [];
-        setProducts(list);
+        setProducts(
+          list.map((p) => ({
+            ...p,
+            image_url: resolveImageUrl(p.image_url)
+          }))
+        );
       } catch (err) {
         console.error('Failed to fetch products:', err);
       } finally {
@@ -172,7 +183,6 @@ export default function ProductList({
 
   const isWishlisted = (id) => wishlist.some((item) => item.product_id === id);
 
-  // Filtered view when user clicks a Category, Sub-Category, or searches
   const isFiltered = Boolean(activeCategory || activeSubCategory || urlSearch);
   const filteredProducts = products.filter((p) => {
     const matchesCat = activeCategory
@@ -188,7 +198,6 @@ export default function ProductList({
     return matchesCat && matchesSub && matchesSearch;
   });
 
-  // Homepage curated slices (fallback to all products if category hasn't been tagged yet)
   const newArrivals = (
     products.filter((p) => p.is_new_arrival !== false).length > 0
       ? products.filter((p) => p.is_new_arrival !== false)
@@ -223,7 +232,6 @@ export default function ProductList({
     marginTop: '32px'
   };
 
-  // FILTERED COLLECTION / SEARCH VIEW
   if (isFiltered) {
     return (
       <section style={{ maxWidth: '1320px', margin: '0 auto', padding: '48px 32px 80px' }}>
@@ -302,7 +310,6 @@ export default function ProductList({
     );
   }
 
-  // FULL BILBERRY HOMEPAGE VIEW
   return (
     <div>
       {/* 1. NEW ARRIVALS */}
@@ -360,6 +367,7 @@ export default function ProductList({
               <img
                 src={item.image}
                 alt={item.label}
+                onError={handleImgFallback}
                 style={{ width: '100%', height: '100%', objectFit: 'cover', transition: 'transform 0.45s ease' }}
               />
               <div
@@ -461,6 +469,7 @@ export default function ProductList({
               <img
                 src={item.image}
                 alt={item.label}
+                onError={handleImgFallback}
                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
               />
               <div
@@ -513,6 +522,7 @@ export default function ProductList({
                 <img
                   src={col.image}
                   alt={col.title}
+                  onError={handleImgFallback}
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 />
                 <div
@@ -541,7 +551,7 @@ export default function ProductList({
         </div>
       </section>
 
-      {/* 6. DARK PROMO BANNER ("ONE-TIME ONLY") + MARQUEE TICKER */}
+      {/* 6. DARK PROMO BANNER ("ONE-TIME ONLY") */}
       <section
         style={{
           position: 'relative',
@@ -555,6 +565,7 @@ export default function ProductList({
         <img
           src="https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=1800&q=80"
           alt="Luxury You Can Feel"
+          onError={handleImgFallback}
           style={{
             position: 'absolute',
             inset: 0,
@@ -601,7 +612,6 @@ export default function ProductList({
           </button>
         </div>
       </section>
- 
 
       {/* 7. SHOP FROM THE VIDEO */}
       <section style={{ maxWidth: '1320px', margin: '0 auto', padding: '72px 32px', textAlign: 'center' }}>
@@ -633,9 +643,9 @@ export default function ProductList({
               <img
                 src={reel.poster}
                 alt={reel.title}
+                onError={handleImgFallback}
                 style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.9 }}
               />
-              {/* Play Icon Overlay */}
               <div
                 style={{
                   position: 'absolute',
@@ -714,7 +724,6 @@ export default function ProductList({
                   <p style={{ fontSize: '13px', color: '#4A4744', lineHeight: 1.65, margin: 0 }}>{item.review}</p>
                 </div>
 
-                {/* Linked Product Mini Card */}
                 <div
                   style={{
                     display: 'flex',
@@ -728,6 +737,7 @@ export default function ProductList({
                   <img
                     src={item.image}
                     alt={item.productTitle}
+                    onError={handleImgFallback}
                     style={{ width: '44px', height: '44px', borderRadius: '8px', objectFit: 'cover' }}
                   />
                   <div>
@@ -740,6 +750,7 @@ export default function ProductList({
               <img
                 src={item.image}
                 alt={item.productTitle}
+                onError={handleImgFallback}
                 style={{ width: '100%', height: '100%', minHeight: '260px', objectFit: 'cover' }}
               />
             </div>
@@ -840,6 +851,7 @@ export default function ProductList({
             <img
               src="https://images.unsplash.com/photo-1616594039964-ae9021a400a0?auto=format&fit=crop&w=900&q=85"
               alt="Bilberry Craftsmanship"
+              onError={handleImgFallback}
               style={{ width: '100%', height: '420px', objectFit: 'cover', display: 'block' }}
             />
           </div>
@@ -869,6 +881,7 @@ export default function ProductList({
               <img
                 src={photo}
                 alt={`Happy customer ${idx + 1}`}
+                onError={handleImgFallback}
                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
               />
             </div>

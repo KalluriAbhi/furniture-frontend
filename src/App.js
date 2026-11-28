@@ -17,6 +17,20 @@ import { ToastProvider, useToast } from './context/ToastContext';
 export const API_BASE_URL =
   process.env.REACT_APP_API_URL || 'https://furniture-backend-production-45e28013.up.railway.app';
 
+export const FALLBACK_PRODUCT_IMAGE =
+  'https://images.unsplash.com/photo-1616594039964-ae9021a400a0?auto=format&fit=crop&w=1000&q=85';
+
+export const resolveImageUrl = (url) => {
+  if (!url || typeof url !== 'string') return FALLBACK_PRODUCT_IMAGE;
+  const trimmed = url.trim();
+  if (!trimmed) return FALLBACK_PRODUCT_IMAGE;
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:')) {
+    return trimmed;
+  }
+  const normalizedPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return `${API_BASE_URL}${normalizedPath}`;
+};
+
 // Protected Route Guard for /admin
 const ProtectedAdminRoute = ({ currentUser, children }) => {
   if (!currentUser) {
@@ -82,17 +96,17 @@ function StorefrontShell({
   );
 }
 
-
-
-
 // Inner App Component wrapped in Router
 function MainApp() {
-
   const { showToast } = useToast();
 
   const [cart, setCart] = useState(() => {
-    const savedCart = localStorage.getItem('studio_cart');
-    return savedCart ? JSON.parse(savedCart) : [];
+    try {
+      const savedCart = localStorage.getItem('studio_cart');
+      return savedCart ? JSON.parse(savedCart) : [];
+    } catch {
+      return [];
+    }
   });
 
   const [wishlist, setWishlist] = useState(() => {
@@ -106,6 +120,7 @@ function MainApp() {
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
 
   const navigate = useNavigate();
 
@@ -125,7 +140,7 @@ function MainApp() {
       const exists = prev.some((item) => item.product_id === product.product_id);
       const updated = exists
         ? prev.filter((item) => item.product_id !== product.product_id)
-        : [...prev, product];
+        : [...prev, { ...product, image_url: resolveImageUrl(product.image_url) }];
       localStorage.setItem('bilberry_wishlist', JSON.stringify(updated));
       showToast(
         exists
@@ -144,21 +159,27 @@ function MainApp() {
     navigate('/');
   };
 
-  const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
-
   const handleAddToCart = (comboItem, qtyToAdd = 1, options = {}) => {
     const { openDrawer = true, redirectTo = null } = options;
     const itemId = comboItem.id || `prod-${comboItem.product_id}`;
     const itemPrice = Number(comboItem.price || comboItem.base_price || 0);
+    const resolvedImage = resolveImageUrl(comboItem.image_url);
 
     setCart((prevCart) => {
       const existingIndex = prevCart.findIndex((item) => item.id === itemId);
       let updatedCart;
       if (existingIndex > -1) {
         updatedCart = [...prevCart];
-        updatedCart[existingIndex].quantity += qtyToAdd;
+        updatedCart[existingIndex] = {
+          ...updatedCart[existingIndex],
+          image_url: resolveImageUrl(updatedCart[existingIndex].image_url),
+          quantity: updatedCart[existingIndex].quantity + qtyToAdd
+        };
       } else {
-        updatedCart = [...prevCart, { ...comboItem, id: itemId, price: itemPrice, quantity: qtyToAdd }];
+        updatedCart = [
+          ...prevCart,
+          { ...comboItem, id: itemId, price: itemPrice, image_url: resolvedImage, quantity: qtyToAdd }
+        ];
       }
       localStorage.setItem('studio_cart', JSON.stringify(updatedCart));
       return updatedCart;
@@ -214,6 +235,7 @@ function MainApp() {
     }
     navigate('/');
   };
+
   const totalCartCount = cart.reduce((acc, item) => acc + item.quantity, 0);
 
   const shellProps = {
@@ -231,10 +253,6 @@ function MainApp() {
     handleUpdateQuantity,
     handleRemoveFromCart
   };
-
-
-
-
 
   return (
     <Routes>
@@ -262,7 +280,11 @@ function MainApp() {
         path="/products/:id"
         element={
           <StorefrontShell {...shellProps}>
-            <ProductDetail onAddToCart={handleAddToCart} />
+            <ProductDetail
+              onAddToCart={handleAddToCart}
+              wishlist={wishlist}
+              onToggleWishlist={toggleWishlist}
+            />
           </StorefrontShell>
         }
       />
@@ -275,6 +297,7 @@ function MainApp() {
               cart={cart}
               onUpdateQuantity={handleUpdateQuantity}
               onRemoveFromCart={handleRemoveFromCart}
+              onAddToCart={handleAddToCart}
             />
           </StorefrontShell>
         }
@@ -285,7 +308,12 @@ function MainApp() {
         element={
           <StorefrontShell {...shellProps}>
             <main style={{ maxWidth: '1200px', margin: '0 auto', padding: '40px 20px' }}>
-              <CheckoutDelivery cartItems={cart} onClearCart={handleClearCart} currentUser={currentUser} />
+              <CheckoutDelivery
+                cartItems={cart}
+                onClearCart={handleClearCart}
+                currentUser={currentUser}
+                onOpenAuth={setIsAuthOpen}
+              />
             </main>
           </StorefrontShell>
         }
@@ -301,6 +329,7 @@ function MainApp() {
           </ProtectedAdminRoute>
         }
       />
+
       <Route
         path="/wishlist"
         element={
@@ -336,7 +365,7 @@ function MainApp() {
                   </p>
                   <button
                     type="button"
-                    onClick={() => window.history.back()}
+                    onClick={() => navigate('/')}
                     style={{
                       padding: '12px 30px',
                       backgroundColor: '#1A1A1A',
@@ -359,126 +388,90 @@ function MainApp() {
                     gap: '26px'
                   }}
                 >
-                  {wishlist.map((product) => (
-                    <div
-                      key={product.product_id}
-                      style={{
-                        border: '1px solid #EAE4DC',
-                        borderRadius: '16px',
-                        padding: '16px',
-                        backgroundColor: '#FFFFFF',
-                        textAlign: 'center'
-                      }}
-                    >
-                      <img
-                        src={product.image_url}
-                        alt={product.name}
+                  {wishlist.map((product) => {
+                    const imgSrc = resolveImageUrl(product.image_url);
+                    return (
+                      <div
+                        key={product.product_id}
                         style={{
-                          width: '100%',
-                          aspectRatio: '1 / 1.05',
-                          objectFit: 'cover',
-                          borderRadius: '12px',
-                          marginBottom: '12px'
+                          border: '1px solid #EAE4DC',
+                          borderRadius: '16px',
+                          padding: '16px',
+                          backgroundColor: '#FFFFFF',
+                          textAlign: 'center'
                         }}
-                      />
-                      <h4 style={{ fontSize: '14px', fontWeight: 600, margin: '0 0 6px 0' }}>
-                        {product.name}
-                      </h4>
-                      <div style={{ fontSize: '13px', fontWeight: 700, marginBottom: '14px' }}>
-                        Rs. {Number(product.base_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                      </div>
-                      <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleAddToCart({
-                              id: `prod-${product.product_id}`,
-                              product_id: product.product_id,
-                              name: product.name,
-                              price: Number(product.base_price || 0),
-                              image_url: product.image_url,
-                              quantity: 1
-                            })
-                          }
-                          style={{
-                            padding: '9px 18px',
-                            backgroundColor: '#1A1A1A',
-                            color: '#FFFFFF',
-                            border: 'none',
-                            borderRadius: '999px',
-                            fontSize: '11px',
-                            fontWeight: 600,
-                            cursor: 'pointer'
+                      >
+                        <img
+                          src={imgSrc}
+                          alt={product.name}
+                          onError={(e) => {
+                            if (e.currentTarget.src !== FALLBACK_PRODUCT_IMAGE) {
+                              e.currentTarget.src = FALLBACK_PRODUCT_IMAGE;
+                            }
                           }}
-                        >
-                          Add to Bag
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => toggleWishlist(product)}
                           style={{
-                            padding: '9px 14px',
-                            backgroundColor: 'transparent',
-                            color: '#6E6A65',
-                            border: '1px solid #DDD6CD',
-                            borderRadius: '999px',
-                            fontSize: '11px',
-                            fontWeight: 600,
-                            cursor: 'pointer'
+                            width: '100%',
+                            aspectRatio: '1 / 1.05',
+                            objectFit: 'cover',
+                            borderRadius: '12px',
+                            marginBottom: '12px'
                           }}
-                        >
-                          Remove
-                        </button>
+                        />
+                        <h4 style={{ fontSize: '14px', fontWeight: 600, margin: '0 0 6px 0' }}>
+                          {product.name}
+                        </h4>
+                        <div style={{ fontSize: '13px', fontWeight: 700, marginBottom: '14px' }}>
+                          Rs. {Number(product.base_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </div>
+                        <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleAddToCart({
+                                id: `prod-${product.product_id}`,
+                                product_id: product.product_id,
+                                name: product.name,
+                                price: Number(product.base_price || 0),
+                                image_url: imgSrc,
+                                quantity: 1
+                              })
+                            }
+                            style={{
+                              padding: '9px 18px',
+                              backgroundColor: '#1A1A1A',
+                              color: '#FFFFFF',
+                              border: 'none',
+                              borderRadius: '999px',
+                              fontSize: '11px',
+                              fontWeight: 600,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            Add to Bag
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleWishlist(product)}
+                            style={{
+                              padding: '9px 14px',
+                              backgroundColor: 'transparent',
+                              color: '#6E6A65',
+                              border: '1px solid #DDD6CD',
+                              borderRadius: '999px',
+                              fontSize: '11px',
+                              fontWeight: 600,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            Remove
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </main>
-          </StorefrontShell>
-        }
-      />
-
-      <Route
-        path="/products/:id"
-        element={
-          <StorefrontShell {...shellProps}>
-            <ProductDetail
-              onAddToCart={handleAddToCart}
-              wishlist={wishlist}
-              onToggleWishlist={toggleWishlist}
-            />
-          </StorefrontShell>
-        }
-      />
-      <Route
-        path="/checkout"
-        element={
-          <>
-            <AuthModal
-              isOpen={isAuthOpen}
-              onClose={() => setIsAuthOpen(false)}
-              onLoginSuccess={(user) => setCurrentUser(user)}
-            />
-            <CheckoutDelivery
-              cartItems={cart}
-              onClearCart={handleClearCart}
-              currentUser={currentUser}
-              onOpenAuth={setIsAuthOpen}
-            />
-          </>
-        }
-      />
-      <Route
-        path="/cart"
-        element={
-          <StorefrontShell {...shellProps}>
-            <CartPage
-              cart={cart}
-              onUpdateQuantity={handleUpdateQuantity}
-              onRemoveFromCart={handleRemoveFromCart}
-              onAddToCart={handleAddToCart}
-            />
           </StorefrontShell>
         }
       />

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { API_BASE_URL } from './config';
+import { resolveImageUrl, FALLBACK_PRODUCT_IMAGE } from './App';
 import { useToast } from './context/ToastContext';
 
 const CATEGORY_OPTIONS = {
@@ -47,13 +48,13 @@ const toEditableList = (val, separator = '\n') => {
 };
 
 const toEditableGallery = (val) => {
-  if (Array.isArray(val)) return val.filter(Boolean);
+  if (Array.isArray(val)) return val.map((u) => resolveImageUrl(u)).filter(Boolean);
   if (typeof val === 'string' && val.trim()) {
     try {
       const parsed = JSON.parse(val);
-      if (Array.isArray(parsed)) return parsed.filter(Boolean);
+      if (Array.isArray(parsed)) return parsed.map((u) => resolveImageUrl(u)).filter(Boolean);
     } catch (_) {
-      return val.split(',').map((s) => s.trim()).filter(Boolean);
+      return val.split(',').map((s) => resolveImageUrl(s.trim())).filter(Boolean);
     }
   }
   return [];
@@ -63,9 +64,15 @@ const parseListField = (val, delimiterRegex) =>
   Array.isArray(val)
     ? val.map((item) => String(item).trim()).filter(Boolean)
     : String(val || '')
-        .split(delimiterRegex)
-        .map((item) => item.trim())
-        .filter(Boolean);
+      .split(delimiterRegex)
+      .map((item) => item.trim())
+      .filter(Boolean);
+
+const handleThumbError = (e) => {
+  if (e.currentTarget.src !== FALLBACK_PRODUCT_IMAGE) {
+    e.currentTarget.src = FALLBACK_PRODUCT_IMAGE;
+  }
+};
 
 export default function AdminDashboard({ activeTab = 'products', setActiveTab }) {
   const { showToast } = useToast();
@@ -102,7 +109,7 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
 
   const uploadSingleFile = async (file) => {
     const formData = new FormData();
-    formData.append('image', file); // Must match multer's upload.single('image') field name
+    formData.append('image', file);
 
     const token = localStorage.getItem('studio_token');
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
@@ -118,7 +125,7 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
 
     const uploadedUrl = data.url || data.imageUrl || data.path;
     if (!uploadedUrl) throw new Error('Backend did not return an image URL');
-    return uploadedUrl;
+    return resolveImageUrl(uploadedUrl);
   };
 
   const handleImageUpload = async (e) => {
@@ -207,7 +214,7 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
       highlights: toEditableList(product.highlights, '\n'),
       whats_included: toEditableList(product.whats_included, '\n'),
       perfect_for: toEditableList(product.perfect_for, '\n'),
-      image_url: product.image_url || '',
+      image_url: product.image_url ? resolveImageUrl(product.image_url) : '',
       gallery_images: toEditableGallery(product.gallery_images),
       video_url: product.video_url || ''
     });
@@ -362,7 +369,7 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
       {currentView === 'products' && (
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '28px' }}>
-            <h1 style={{ fontSize: '28px', fontWeight: 400, margin: 0 }}>Products & Catalog</h1>
+            <h1 style={{ fontSize: '28px', fontWeight: 400, margin: 0 }}>Products &amp; Catalog</h1>
             <div style={{ display: 'flex', gap: '12px' }}>
               <button
                 type="button"
@@ -508,7 +515,7 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
               {/* Row 3: Material, Craft Origin, SKU */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px', marginBottom: '16px' }}>
                 <div>
-                  <label style={labelStyle}>Material & Fabric</label>
+                  <label style={labelStyle}>Material &amp; Fabric</label>
                   <input
                     type="text"
                     value={newProduct.material}
@@ -562,8 +569,9 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
                   </div>
                   {newProduct.image_url && (
                     <img
-                      src={newProduct.image_url}
+                      src={resolveImageUrl(newProduct.image_url)}
                       alt="Product preview"
+                      onError={handleThumbError}
                       style={{
                         width: '90px',
                         height: '90px',
@@ -596,8 +604,9 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
                       {newProduct.gallery_images.map((imgUrl, idx) => (
                         <div key={`${imgUrl}-${idx}`} style={{ position: 'relative' }}>
                           <img
-                            src={imgUrl}
+                            src={resolveImageUrl(imgUrl)}
                             alt={`Gallery ${idx + 1}`}
+                            onError={handleThumbError}
                             style={{
                               width: '64px',
                               height: '64px',
@@ -720,7 +729,7 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
                     onChange={(e) => setNewProduct({ ...newProduct, is_new_arrival: e.target.checked })}
                     style={{ width: '16px', height: '16px', accentColor: '#1A1A1A' }}
                   />
-                  Feature in "New Arrivals" section on Homepage
+                  Feature in &quot;New Arrivals&quot; section on Homepage
                 </label>
               </div>
 
@@ -768,6 +777,7 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
                 <thead>
                   <tr style={{ backgroundColor: '#F2EDE4', borderBottom: '1px solid #DFD8CC', fontSize: '11px', letterSpacing: '1.5px', textTransform: 'uppercase', color: '#6B655E' }}>
                     <th style={{ padding: '16px' }}>ID</th>
+                    <th style={{ padding: '16px' }}>Image</th>
                     <th style={{ padding: '16px' }}>Product</th>
                     <th style={{ padding: '16px' }}>Category</th>
                     <th style={{ padding: '16px' }}>Price / MRP</th>
@@ -777,74 +787,164 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
                 </thead>
                 <tbody>
                   {loading ? (
-                    <tr><td colSpan="6" style={{ padding: '24px', textAlign: 'center' }}>Loading catalog...</td></tr>
+                    <tr><td colSpan="7" style={{ padding: '24px', textAlign: 'center' }}>Loading catalog...</td></tr>
                   ) : products.length === 0 ? (
-                    <tr><td colSpan="6" style={{ padding: '24px', textAlign: 'center', color: '#6B655E' }}>No products found.</td></tr>
+                    <tr><td colSpan="7" style={{ padding: '24px', textAlign: 'center', color: '#6B655E' }}>No products found.</td></tr>
                   ) : (
                     products.map((prod) => {
-                      const hasDiscount = Number(prod.original_price) > Number(prod.base_price);
+                      const sellingVal = Number(prod.base_price || 0);
+                      const mrpVal = Number(prod.original_price || 0);
+                      const hasDiscount = mrpVal > sellingVal && sellingVal > 0;
+                      const stockVal = Number(prod.stock_quantity ?? 0);
+                      const thumbSrc = resolveImageUrl(
+                        prod.image_url || toEditableGallery(prod.gallery_images)[0] || ''
+                      );
+
                       return (
                         <tr key={prod.product_id} style={{ borderBottom: '1px solid #F0ECE1', fontSize: '14px' }}>
                           <td style={{ padding: '16px', color: '#6B655E' }}>#{prod.product_id}</td>
+                          <td style={{ padding: '12px 16px' }}>
+                            <img
+                              src={thumbSrc}
+                              alt={prod.name}
+                              onError={handleThumbError}
+                              style={{
+                                width: '48px',
+                                height: '48px',
+                                objectFit: 'cover',
+                                borderRadius: '8px',
+                                border: '1px solid #EAE4DC',
+                                backgroundColor: '#F6F1EB',
+                                display: 'block'
+                              }}
+                            />
+                          </td>
                           <td style={{ padding: '16px', fontWeight: 500 }}>
                             {prod.name}
                             {prod.is_new_arrival && (
-                              <span style={{ marginLeft: '8px', fontSize: '10px', padding: '2px 8px', backgroundColor: '#F2EDE4', borderRadius: '999px', color: '#6B655E' }}>
+                              <span
+                                style={{
+                                  marginLeft: '8px',
+                                  fontSize: '10px',
+                                  padding: '2px 7px',
+                                  borderRadius: '999px',
+                                  backgroundColor: '#F2EDE4',
+                                  color: '#2C2A29',
+                                  fontWeight: 600
+                                }}
+                              >
                                 New
                               </span>
                             )}
                           </td>
-                          <td style={{ padding: '16px', color: '#6B655E', fontSize: '13px' }}>
-                            {prod.category || 'Bedsheets'}
+                          <td style={{ padding: '16px', color: '#4A4744', fontSize: '13px' }}>
+                            {prod.category}
                             {prod.sub_category ? ` • ${prod.sub_category}` : ''}
                           </td>
-                          <td style={{ padding: '16px' }}>
-                            <span>Rs. {Number(prod.base_price || 0).toLocaleString()}</span>
+                          <td style={{ padding: '16px', fontSize: '13px' }}>
+                            <span style={{ fontWeight: 600, color: hasDiscount ? '#D9383A' : '#1A1A1A' }}>
+                              Rs. {sellingVal.toLocaleString('en-IN')}
+                            </span>
                             {hasDiscount && (
-                              <span style={{ marginLeft: '8px', textDecoration: 'line-through', color: '#9E968E', fontSize: '12px' }}>
-                                Rs. {Number(prod.original_price).toLocaleString()}
+                              <span style={{ marginLeft: '6px', textDecoration: 'line-through', color: '#8E8A84', fontSize: '12px' }}>
+                                Rs. {mrpVal.toLocaleString('en-IN')}
                               </span>
                             )}
                           </td>
-                          <td style={{ padding: '16px', color: prod.stock_quantity > 0 ? '#2E7D32' : '#C62828' }}>
-                            {prod.stock_quantity > 0 ? `${prod.stock_quantity} in stock` : 'Out of stock'}
+                          <td style={{ padding: '16px', fontSize: '13px', color: stockVal > 0 ? '#2E7D32' : '#C62828', fontWeight: 500 }}>
+                            {stockVal > 0 ? `${stockVal} in stock` : 'Out of stock'}
                           </td>
                           <td style={{ padding: '16px', textAlign: 'right', whiteSpace: 'nowrap' }}>
-                            <button
-                              type="button"
-                              onClick={() => handleStartEdit(prod)}
-                              style={{
-                                padding: '6px 14px',
-                                marginRight: '8px',
-                                backgroundColor: '#FFFFFF',
-                                border: '1px solid #1A1A1A',
-                                borderRadius: '999px',
-                                color: '#1A1A1A',
-                                fontSize: '11px',
-                                letterSpacing: '1px',
-                                textTransform: 'uppercase',
-                                cursor: 'pointer'
-                              }}
-                            >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteProduct(prod.product_id, prod.name)}
-                              style={{
-                                padding: '6px 14px',
-                                backgroundColor: 'transparent',
-                                border: '1px solid #A94442',
-                                borderRadius: '999px',
-                                color: '#A94442',
-                                fontSize: '11px',
-                                letterSpacing: '1px',
-                                textTransform: 'uppercase',
-                                cursor: 'pointer'
-                              }}
-                            >
-                              Delete
-                            </button>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                              <button
+                                type="button"
+                                onClick={() => handleStartEdit(prod)}
+                                title={`Edit ${prod.name}`}
+                                aria-label={`Edit ${prod.name}`}
+                                style={{
+                                  width: '34px',
+                                  height: '34px',
+                                  borderRadius: '50%',
+                                  border: '1px solid #DFD8CC',
+                                  backgroundColor: '#FFFFFF',
+                                  color: '#1A1A1A',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  cursor: 'pointer',
+                                  transition: 'background-color 0.15s ease, border-color 0.15s ease'
+                                }}
+                                onMouseEnter={(e) => {
+                                  e.currentTarget.style.backgroundColor = '#F2EDE4';
+                                  e.currentTarget.style.borderColor = '#1A1A1A';
+                                }}
+                                onMouseLeave={(e) => {
+                                  e.currentTarget.style.backgroundColor = '#FFFFFF';
+                                  e.currentTarget.style.borderColor = '#DFD8CC';
+                                }}
+                              >
+                                {/* Pencil / Edit Icon */}
+                                <svg
+                                  width="15"
+                                  height="15"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="1.9"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                >
+                                  <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                                  <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                                </svg>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteProduct(prod.product_id, prod.name)}
+                                title={`Delete ${prod.name}`}
+                                aria-label={`Delete ${prod.name}`}
+                                style={{
+                                  width: '34px',
+                                  height: '34px',
+                                  borderRadius: '50%',
+                                  border: '1px solid #F3D1D1',
+                                  backgroundColor: '#FFFFFF',
+                                  color: '#C62828',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  cursor: 'pointer',
+                                  transition: 'background-color 0.15s ease, border-color 0.15s ease'
+                                }}
+                                onMouseEnter={(e) => {
+                                  e.currentTarget.style.backgroundColor = '#FEF2F2';
+                                  e.currentTarget.style.borderColor = '#C62828';
+                                }}
+                                onMouseLeave={(e) => {
+                                  e.currentTarget.style.backgroundColor = '#FFFFFF';
+                                  e.currentTarget.style.borderColor = '#F3D1D1';
+                                }}
+                              >
+                                {/* Trash / Delete Icon */}
+                                <svg
+                                  width="15"
+                                  height="15"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="1.9"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                >
+                                  <polyline points="3 6 5 6 21 6" />
+                                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                                  <path d="M10 11v6" />
+                                  <path d="M14 11v6" />
+                                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                                </svg>
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -861,41 +961,35 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
       {currentView === 'orders' && (
         <div>
           <h1 style={{ fontSize: '28px', fontWeight: 400, marginBottom: '28px' }}>Customer Orders</h1>
-          <div style={{ backgroundColor: '#FFF', border: '1px solid #DFD8CC', borderRadius: '14px', overflow: 'hidden' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-              <thead>
-                <tr style={{ backgroundColor: '#F2EDE4', borderBottom: '1px solid #DFD8CC', fontSize: '11px', letterSpacing: '1.5px', textTransform: 'uppercase', color: '#6B655E' }}>
-                  <th style={{ padding: '16px' }}>Order ID</th>
-                  <th style={{ padding: '16px' }}>Recipient</th>
-                  <th style={{ padding: '16px' }}>Destination</th>
-                  <th style={{ padding: '16px' }}>Total</th>
-                  <th style={{ padding: '16px' }}>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {orders.length === 0 ? (
-                  <tr>
-                    <td colSpan="5" style={{ padding: '32px', textAlign: 'center', color: '#6B655E', fontStyle: 'italic' }}>
-                      No customer orders recorded yet.
-                    </td>
+          <div style={{ backgroundColor: '#FFF', border: '1px solid #DFD8CC', borderRadius: '14px', padding: '24px' }}>
+            {loading ? (
+              <p style={{ color: '#6B655E', margin: 0 }}>Loading orders...</p>
+            ) : orders.length === 0 ? (
+              <p style={{ color: '#6B655E', margin: 0 }}>No orders received yet.</p>
+            ) : (
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid #DFD8CC', color: '#6B655E', textTransform: 'uppercase', fontSize: '11px' }}>
+                    <th style={{ padding: '12px' }}>Order ID</th>
+                    <th style={{ padding: '12px' }}>Customer</th>
+                    <th style={{ padding: '12px' }}>Total</th>
+                    <th style={{ padding: '12px' }}>Status</th>
                   </tr>
-                ) : (
-                  orders.map((order, idx) => (
-                    <tr key={order.order_id || order.id || idx} style={{ borderBottom: '1px solid #F0ECE1', fontSize: '14px' }}>
-                      <td style={{ padding: '16px' }}>#{order.order_id || order.id}</td>
-                      <td style={{ padding: '16px' }}>{order.customer_name || 'Guest'}</td>
-                      <td style={{ padding: '16px', color: '#6B655E', maxWidth: '280px' }}>{order.shipping_address || '—'}</td>
-                      <td style={{ padding: '16px' }}>Rs. {Number(order.total_amount || 0).toLocaleString()}</td>
-                      <td style={{ padding: '16px' }}>
-                        <span style={{ padding: '4px 12px', backgroundColor: '#F2EDE4', borderRadius: '999px', fontSize: '11px', letterSpacing: '1px' }}>
-                          {order.status || 'Confirmed'}
-                        </span>
+                </thead>
+                <tbody>
+                  {orders.map((ord, idx) => (
+                    <tr key={ord.order_id || ord.id || idx} style={{ borderBottom: '1px solid #F0ECE1' }}>
+                      <td style={{ padding: '12px' }}>#{ord.order_id || ord.id || idx + 1}</td>
+                      <td style={{ padding: '12px' }}>{ord.customer_name || ord.email || 'Customer'}</td>
+                      <td style={{ padding: '12px', fontWeight: 600 }}>
+                        Rs. {Number(ord.total_amount || ord.total || 0).toLocaleString('en-IN')}
                       </td>
+                      <td style={{ padding: '12px' }}>{ord.status || 'Pending'}</td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
       )}
