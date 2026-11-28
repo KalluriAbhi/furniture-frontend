@@ -23,13 +23,54 @@ const EMPTY_PRODUCT = {
   material: '',
   craft_origin: '',
   care_instructions: '',
+  description: '',
+  colors: '',
+  highlights: '',
+  whats_included: '',
+  perfect_for: '',
   image_url: '',
+  gallery_images: [],
   video_url: ''
 };
+
+const toEditableList = (val, separator = '\n') => {
+  if (Array.isArray(val)) return val.join(separator);
+  if (typeof val === 'string' && val.trim().startsWith('[')) {
+    try {
+      const parsed = JSON.parse(val);
+      if (Array.isArray(parsed)) return parsed.join(separator);
+    } catch (_) {
+      // fall through
+    }
+  }
+  return val || '';
+};
+
+const toEditableGallery = (val) => {
+  if (Array.isArray(val)) return val.filter(Boolean);
+  if (typeof val === 'string' && val.trim()) {
+    try {
+      const parsed = JSON.parse(val);
+      if (Array.isArray(parsed)) return parsed.filter(Boolean);
+    } catch (_) {
+      return val.split(',').map((s) => s.trim()).filter(Boolean);
+    }
+  }
+  return [];
+};
+
+const parseListField = (val, delimiterRegex) =>
+  Array.isArray(val)
+    ? val.map((item) => String(item).trim()).filter(Boolean)
+    : String(val || '')
+        .split(delimiterRegex)
+        .map((item) => item.trim())
+        .filter(Boolean);
 
 export default function AdminDashboard({ activeTab = 'products', setActiveTab }) {
   const { showToast } = useToast();
   const [uploading, setUploading] = useState(false);
+  const [uploadingGallery, setUploadingGallery] = useState(false);
   const [editingProductId, setEditingProductId] = useState(null);
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
@@ -59,30 +100,34 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
     fetchData();
   }, []);
 
+  const uploadSingleFile = async (file) => {
+    const formData = new FormData();
+    formData.append('image', file); // Must match multer's upload.single('image') field name
+
+    const token = localStorage.getItem('studio_token');
+    const headers = token ? { Authorization: `Bearer ${token}` } : {};
+
+    const res = await fetch(`${API_BASE_URL}/api/admin/upload-image`, {
+      method: 'POST',
+      headers,
+      body: formData
+    });
+
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || data.error || 'Image upload failed');
+
+    const uploadedUrl = data.url || data.imageUrl || data.path;
+    if (!uploadedUrl) throw new Error('Backend did not return an image URL');
+    return uploadedUrl;
+  };
+
   const handleImageUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const formData = new FormData();
-    formData.append('image', file); // Must match multer's upload.single('image') field name
-
     try {
       setUploading(true);
-      const token = localStorage.getItem('studio_token');
-      const headers = token ? { Authorization: `Bearer ${token}` } : {};
-
-      const res = await fetch(`${API_BASE_URL}/api/admin/upload-image`, {
-        method: 'POST',
-        headers,
-        body: formData
-      });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || 'Image upload failed');
-
-      const uploadedUrl = data.url || data.imageUrl || data.path;
-      if (!uploadedUrl) throw new Error('Backend did not return an image URL');
-
+      const uploadedUrl = await uploadSingleFile(file);
       setNewProduct((prev) => ({
         ...prev,
         image_url: uploadedUrl
@@ -95,6 +140,38 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
       setUploading(false);
       e.target.value = '';
     }
+  };
+
+  const handleGalleryUpload = async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    try {
+      setUploadingGallery(true);
+      const uploadedUrls = [];
+      for (const file of files) {
+        const url = await uploadSingleFile(file);
+        uploadedUrls.push(url);
+      }
+      setNewProduct((prev) => ({
+        ...prev,
+        gallery_images: [...(prev.gallery_images || []), ...uploadedUrls]
+      }));
+      showToast(`${uploadedUrls.length} gallery image(s) uploaded!`, 'success');
+    } catch (err) {
+      console.error('Gallery upload error:', err);
+      showToast(err.message || 'Gallery upload failed', 'error');
+    } finally {
+      setUploadingGallery(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleRemoveGalleryImage = (indexToRemove) => {
+    setNewProduct((prev) => ({
+      ...prev,
+      gallery_images: (prev.gallery_images || []).filter((_, idx) => idx !== indexToRemove)
+    }));
   };
 
   const handleCategoryChange = (selectedCategory) => {
@@ -125,7 +202,13 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
       material: product.material || '',
       craft_origin: product.craft_origin || '',
       care_instructions: product.care_instructions || '',
+      description: product.description || '',
+      colors: toEditableList(product.colors, ', '),
+      highlights: toEditableList(product.highlights, '\n'),
+      whats_included: toEditableList(product.whats_included, '\n'),
+      perfect_for: toEditableList(product.perfect_for, '\n'),
       image_url: product.image_url || '',
+      gallery_images: toEditableGallery(product.gallery_images),
       video_url: product.video_url || ''
     });
     setStatusMsg('');
@@ -148,7 +231,12 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
       sku: newProduct.sku || `SKU-${Date.now()}`,
       base_price: parseFloat(newProduct.base_price),
       original_price: newProduct.original_price !== '' ? parseFloat(newProduct.original_price) : null,
-      stock_quantity: parseInt(newProduct.stock_quantity, 10) || 0
+      stock_quantity: parseInt(newProduct.stock_quantity, 10) || 0,
+      colors: parseListField(newProduct.colors, /[\r\n,]+/),
+      highlights: parseListField(newProduct.highlights, /\r?\n+/),
+      whats_included: parseListField(newProduct.whats_included, /\r?\n+/),
+      perfect_for: parseListField(newProduct.perfect_for, /\r?\n+/),
+      gallery_images: (newProduct.gallery_images || []).filter(Boolean)
     };
 
     try {
@@ -215,6 +303,14 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
     color: '#2C2A29',
     outline: 'none',
     boxSizing: 'border-box'
+  };
+
+  const textareaStyle = {
+    ...inputStyle,
+    minHeight: '84px',
+    resize: 'vertical',
+    fontFamily: 'inherit',
+    lineHeight: 1.5
   };
 
   const labelStyle = {
@@ -443,10 +539,10 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
                 </div>
               </div>
 
-              {/* Row 4: Image URL + Upload, Video URL, Care Instructions */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px', marginBottom: '20px' }}>
+              {/* Row 4: Primary Image + Gallery Images + Video URL */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px', marginBottom: '16px' }}>
                 <div>
-                  <label style={labelStyle}>Product Image URL *</label>
+                  <label style={labelStyle}>Primary Product Image URL *</label>
                   <input
                     type="text"
                     value={newProduct.image_url || ''}
@@ -479,6 +575,64 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
                     />
                   )}
                 </div>
+
+                <div>
+                  <label style={labelStyle}>Additional Gallery Images</label>
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    onChange={handleGalleryUpload}
+                    disabled={uploadingGallery}
+                    style={{ fontSize: '12px' }}
+                  />
+                  {uploadingGallery && (
+                    <div style={{ fontSize: '12px', color: '#6B655E', marginTop: '6px' }}>
+                      Uploading gallery images...
+                    </div>
+                  )}
+                  {(newProduct.gallery_images || []).length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '10px' }}>
+                      {newProduct.gallery_images.map((imgUrl, idx) => (
+                        <div key={`${imgUrl}-${idx}`} style={{ position: 'relative' }}>
+                          <img
+                            src={imgUrl}
+                            alt={`Gallery ${idx + 1}`}
+                            style={{
+                              width: '64px',
+                              height: '64px',
+                              objectFit: 'cover',
+                              borderRadius: '6px',
+                              border: '1px solid #DFD8CC'
+                            }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveGalleryImage(idx)}
+                            aria-label="Remove gallery image"
+                            style={{
+                              position: 'absolute',
+                              top: '-6px',
+                              right: '-6px',
+                              width: '18px',
+                              height: '18px',
+                              borderRadius: '50%',
+                              border: 'none',
+                              backgroundColor: '#1A1A1A',
+                              color: '#FFF',
+                              fontSize: '11px',
+                              lineHeight: 1,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 <div>
                   <label style={labelStyle}>Reel / Video URL (Optional)</label>
                   <input
@@ -489,19 +643,75 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
                     style={inputStyle}
                   />
                 </div>
+              </div>
+
+              {/* Row 5: Description & Care Instructions */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
+                <div>
+                  <label style={labelStyle}>Product Description</label>
+                  <textarea
+                    value={newProduct.description}
+                    onChange={(e) => setNewProduct({ ...newProduct, description: e.target.value })}
+                    placeholder="Describe craftsmanship, comfort, weave, and styling..."
+                    style={textareaStyle}
+                  />
+                </div>
                 <div>
                   <label style={labelStyle}>Care Instructions</label>
-                  <input
-                    type="text"
+                  <textarea
                     value={newProduct.care_instructions}
                     onChange={(e) => setNewProduct({ ...newProduct, care_instructions: e.target.value })}
-                    placeholder="e.g. Gentle machine wash cold"
-                    style={inputStyle}
+                    placeholder="e.g. Gentle machine wash cold with mild detergent. Do not bleach."
+                    style={textareaStyle}
                   />
                 </div>
               </div>
 
-              {/* Row 5: New Arrival Checkbox */}
+              {/* Row 6: Available Colors & Product Highlights */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
+                <div>
+                  <label style={labelStyle}>Available Colour Combinations (Comma-separated)</label>
+                  <textarea
+                    value={newProduct.colors}
+                    onChange={(e) => setNewProduct({ ...newProduct, colors: e.target.value })}
+                    placeholder="e.g. Ivory & Porcelain Blue, Silver Grey & Slate Blue, Taupe & Dusty Rose"
+                    style={textareaStyle}
+                  />
+                </div>
+                <div>
+                  <label style={labelStyle}>Product Highlights (One per line)</label>
+                  <textarea
+                    value={newProduct.highlights}
+                    onChange={(e) => setNewProduct({ ...newProduct, highlights: e.target.value })}
+                    placeholder={'Soft, breathable weave with refined finishing\nSkin-friendly surface for year-round comfort'}
+                    style={textareaStyle}
+                  />
+                </div>
+              </div>
+
+              {/* Row 7: What's Included & Perfect For */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '20px' }}>
+                <div>
+                  <label style={labelStyle}>What's Included (One item per line)</label>
+                  <textarea
+                    value={newProduct.whats_included}
+                    onChange={(e) => setNewProduct({ ...newProduct, whats_included: e.target.value })}
+                    placeholder={'1 Bedsheet\n2 Matching Pillow Covers'}
+                    style={textareaStyle}
+                  />
+                </div>
+                <div>
+                  <label style={labelStyle}>Perfect For (One item per line)</label>
+                  <textarea
+                    value={newProduct.perfect_for}
+                    onChange={(e) => setNewProduct({ ...newProduct, perfect_for: e.target.value })}
+                    placeholder={'Wedding and anniversary gifting\nHome makeovers and housewarmings'}
+                    style={textareaStyle}
+                  />
+                </div>
+              </div>
+
+              {/* Row 8: New Arrival Checkbox */}
               <div style={{ marginBottom: '24px' }}>
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: '#2C2A29', cursor: 'pointer' }}>
                   <input
@@ -517,7 +727,7 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
               <div style={{ display: 'flex', gap: '12px' }}>
                 <button
                   type="submit"
-                  disabled={uploading}
+                  disabled={uploading || uploadingGallery}
                   style={{
                     padding: '14px 32px',
                     backgroundColor: '#1A1A1A',
@@ -527,8 +737,8 @@ export default function AdminDashboard({ activeTab = 'products', setActiveTab })
                     fontSize: '11px',
                     letterSpacing: '1.8px',
                     textTransform: 'uppercase',
-                    cursor: uploading ? 'not-allowed' : 'pointer',
-                    opacity: uploading ? 0.6 : 1
+                    cursor: uploading || uploadingGallery ? 'not-allowed' : 'pointer',
+                    opacity: uploading || uploadingGallery ? 0.6 : 1
                   }}
                 >
                   {editingProductId ? 'Update Product' : 'Publish to Storefront'}

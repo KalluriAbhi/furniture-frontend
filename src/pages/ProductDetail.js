@@ -5,7 +5,7 @@ import { API_BASE_URL } from '../App';
 import './ProductDetail.css';
 import { useToast } from '../context/ToastContext';
 
-const COLOR_VARIANTS = [
+const DEFAULT_COLOR_VARIANTS = [
   'Ivory & Porcelain Blue',
   'Silver Grey & Slate Blue',
   'Taupe & Dusty Rose',
@@ -49,6 +49,30 @@ const HAPPY_FACES = [
   'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=500&q=80'
 ];
 
+const parseArrayField = (val, fallback = []) => {
+  if (Array.isArray(val)) {
+    const cleaned = val.map((item) => String(item).trim()).filter(Boolean);
+    return cleaned.length > 0 ? cleaned : fallback;
+  }
+  if (typeof val === 'string' && val.trim()) {
+    try {
+      const parsed = JSON.parse(val);
+      if (Array.isArray(parsed)) {
+        const cleaned = parsed.map((item) => String(item).trim()).filter(Boolean);
+        if (cleaned.length > 0) return cleaned;
+      }
+    } catch (_) {
+      // Split plain string by newline or comma
+    }
+    const split = val
+      .split(/[\r\n,]+/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+    if (split.length > 0) return split;
+  }
+  return fallback;
+};
+
 export default function ProductDetail({ onAddToCart, wishlist = [], onToggleWishlist }) {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -58,7 +82,7 @@ export default function ProductDetail({ onAddToCart, wishlist = [], onToggleWish
   const [loading, setLoading] = useState(true);
   const [activeThumb, setActiveThumb] = useState(0);
   const [zoomed, setZoomed] = useState(false);
-  const [selectedColor, setSelectedColor] = useState(COLOR_VARIANTS[0]);
+  const [selectedColor, setSelectedColor] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [openAccordions, setOpenAccordions] = useState({
     description: false,
@@ -81,23 +105,33 @@ export default function ProductDetail({ onAddToCart, wishlist = [], onToggleWish
           axios.get(`${API_BASE_URL}/api/products`)
         ]);
 
+        let resolvedItem = null;
+
         if (listRes.status === 'fulfilled') {
           const list = Array.isArray(listRes.value.data)
             ? listRes.value.data
             : listRes.value.data.products || [];
           setAllProducts(list);
+          resolvedItem = list.find((p) => String(p.product_id) === String(id)) || null;
         }
 
         if (singleRes.status === 'fulfilled' && singleRes.value.data) {
           const item = singleRes.value.data.product || singleRes.value.data;
-          setProduct(item);
-        } else if (listRes.status === 'fulfilled') {
+          if (item && (item.product_id || item.name)) {
+            resolvedItem = item;
+          }
+        }
+
+        if (!resolvedItem && listRes.status === 'fulfilled') {
           const list = Array.isArray(listRes.value.data)
             ? listRes.value.data
             : listRes.value.data.products || [];
-          const found = list.find((p) => String(p.product_id) === String(id)) || list[0] || null;
-          setProduct(found);
+          resolvedItem = list[0] || null;
         }
+
+        setProduct(resolvedItem);
+        const colorsList = parseArrayField(resolvedItem?.colors, DEFAULT_COLOR_VARIANTS);
+        setSelectedColor(colorsList[0] || '');
       } catch (err) {
         console.error('Failed to load product detail:', err);
       } finally {
@@ -139,18 +173,35 @@ export default function ProductDetail({ onAddToCart, wishlist = [], onToggleWish
     );
   }
 
-  const baseImg =
-    product.image_url ||
+  const fallbackImg =
     'https://images.unsplash.com/photo-1616594039964-ae9021a400a0?auto=format&fit=crop&w=1000&q=85';
+  const baseImg = product.image_url || fallbackImg;
 
-  const galleryImages = [
-    baseImg,
-    'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?auto=format&fit=crop&w=1000&q=85',
-    'https://images.unsplash.com/photo-1584100936595-c0654b55a2e2?auto=format&fit=crop&w=1000&q=85',
-    'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=1000&q=85'
-  ];
+  const extraGallery = parseArrayField(product.gallery_images, []);
+  const galleryImages = Array.from(new Set([baseImg, ...extraGallery].filter(Boolean)));
 
-  const sellingPrice = Number(product.base_price || 8500);
+  const colorVariants = parseArrayField(product.colors, DEFAULT_COLOR_VARIANTS);
+  const activeColor = selectedColor || colorVariants[0] || '';
+
+  const highlightsList = parseArrayField(product.highlights, [
+    product.material || 'Soft, breathable weave with refined finishing',
+    'Coordinated aesthetic suited for modern & classic interiors',
+    'Skin-friendly surface designed for year-round comfort',
+    'Easy care and durable stitching for long-term use'
+  ]);
+
+  const whatsIncludedList = parseArrayField(product.whats_included, [
+    `1. Primary ${product.name} — Crafted for a clean, structured drape`,
+    '2. Coordinated Pillow / Cushion Covers — Matching edge finish'
+  ]);
+
+  const perfectForList = parseArrayField(product.perfect_for, [
+    'Wedding and anniversary gifting',
+    'Home makeovers and housewarmings',
+    'Everyday luxury bedroom styling'
+  ]);
+
+  const sellingPrice = Number(product.base_price || 0);
   const originalPrice = Number(product.original_price || 0);
   const hasDiscount = originalPrice > sellingPrice && sellingPrice > 0;
   const discountPct = hasDiscount
@@ -165,9 +216,9 @@ export default function ProductDetail({ onAddToCart, wishlist = [], onToggleWish
   const isWishlisted = wishlist.some((w) => w.product_id === product.product_id);
 
   const buildCartPayload = () => ({
-    id: `prod-${product.product_id}-${selectedColor}`,
+    id: `prod-${product.product_id}-${activeColor || 'default'}`,
     product_id: product.product_id,
-    name: `${product.name} (${selectedColor})`,
+    name: activeColor ? `${product.name} (${activeColor})` : product.name,
     price: sellingPrice,
     image_url: baseImg,
     quantity
@@ -186,7 +237,7 @@ export default function ProductDetail({ onAddToCart, wishlist = [], onToggleWish
 
   const handleShare = () => {
     if (navigator.clipboard) {
-      navigator.clipboard.writeText(window.location.href).catch(() => { });
+      navigator.clipboard.writeText(window.location.href).catch(() => {});
       showToast('Product link copied to clipboard!', 'info');
     }
     setCopiedLink(true);
@@ -205,6 +256,14 @@ export default function ProductDetail({ onAddToCart, wishlist = [], onToggleWish
   const recentlyViewed = allProducts
     .filter((p) => String(p.product_id) !== String(product.product_id))
     .slice(0, 4);
+
+  const productDescription =
+    product.description ||
+    `Thoughtfully crafted ${product.name} designed for everyday warmth, breathable comfort, and refined styling.`;
+
+  const careText =
+    product.care_instructions ||
+    'Gentle machine wash cold with mild detergent. Do not bleach; dry in shade.';
 
   return (
     <div className="pdp-page">
@@ -254,7 +313,7 @@ export default function ProductDetail({ onAddToCart, wishlist = [], onToggleWish
             <div className="pdp-thumbs">
               {galleryImages.map((imgUrl, idx) => (
                 <button
-                  key={idx}
+                  key={`${imgUrl}-${idx}`}
                   type="button"
                   onClick={() => setActiveThumb(idx)}
                   className={`pdp-thumb-btn ${activeThumb === idx ? 'active' : ''}`}
@@ -284,7 +343,7 @@ export default function ProductDetail({ onAddToCart, wishlist = [], onToggleWish
 
           {/* Right Buy Box */}
           <div>
-            {product.is_new_arrival !== false && <span className="pdp-badge-new">New</span>}
+            {product.is_new_arrival && <span className="pdp-badge-new">New</span>}
 
             <h1 className="pdp-title">{product.name}</h1>
 
@@ -317,21 +376,25 @@ export default function ProductDetail({ onAddToCart, wishlist = [], onToggleWish
             </div>
 
             {/* Color Variant Swatches */}
-            <div className="pdp-variant-label">
-              Colors: <strong>{selectedColor}</strong>
-            </div>
-            <div className="pdp-swatches">
-              {COLOR_VARIANTS.map((color) => (
-                <button
-                  key={color}
-                  type="button"
-                  onClick={() => setSelectedColor(color)}
-                  className={`pdp-swatch-btn ${selectedColor === color ? 'active' : ''}`}
-                >
-                  {color}
-                </button>
-              ))}
-            </div>
+            {colorVariants.length > 0 && (
+              <>
+                <div className="pdp-variant-label">
+                  Colors: <strong>{activeColor}</strong>
+                </div>
+                <div className="pdp-swatches">
+                  {colorVariants.map((color) => (
+                    <button
+                      key={color}
+                      type="button"
+                      onClick={() => setSelectedColor(color)}
+                      className={`pdp-swatch-btn ${activeColor === color ? 'active' : ''}`}
+                    >
+                      {color}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
 
             {/* Ask a Question & Share */}
             <div className="pdp-helper-links">
@@ -356,7 +419,6 @@ export default function ProductDetail({ onAddToCart, wishlist = [], onToggleWish
               </div>
             )}
 
-            {/* Quantity + Add to Cart + Wishlist/Compare Circles */}
             {/* Quantity + Add to Cart + Wishlist/Compare Circles */}
             <div className="pdp-cart-row">
               <div className="pdp-qty-box">
@@ -418,20 +480,6 @@ export default function ProductDetail({ onAddToCart, wishlist = [], onToggleWish
               </button>
             )}
 
-            {/* Primary Buy It Now Button */}
-            {stockCount > 0 && (
-              <button
-                type="button"
-                className="pdp-add-btn"
-                disabled={stockCount === 0}
-                onClick={() =>
-                  onAddToCart && onAddToCart(buildCartPayload(), quantity, { openDrawer: true })
-                }
-              >
-                {stockCount === 0 ? 'Out of Stock' : 'Add to Cart'}
-              </button>
-            )}
-
             {/* Availability & Vendor */}
             <div className="pdp-meta-list">
               <div className="pdp-meta-row">
@@ -442,6 +490,12 @@ export default function ProductDetail({ onAddToCart, wishlist = [], onToggleWish
                 <span className="pdp-meta-label">Vendor:</span>
                 <span>{product.craft_origin || 'Bilberry home & hangers'}</span>
               </div>
+              {product.material && (
+                <div className="pdp-meta-row">
+                  <span className="pdp-meta-label">Material:</span>
+                  <span>{product.material}</span>
+                </div>
+              )}
             </div>
 
             {/* Delivery & International Shipping Cards */}
@@ -485,10 +539,7 @@ export default function ProductDetail({ onAddToCart, wishlist = [], onToggleWish
                   <span>{openAccordions.description ? '−' : '+'}</span>
                 </button>
                 {openAccordions.description && (
-                  <div className="pdp-accordion-body">
-                    {product.description ||
-                      `Thoughtfully crafted ${product.name} designed for everyday warmth, breathable comfort, and refined bedroom styling.`}
-                  </div>
+                  <div className="pdp-accordion-body">{productDescription}</div>
                 )}
               </div>
 
@@ -530,54 +581,66 @@ export default function ProductDetail({ onAddToCart, wishlist = [], onToggleWish
         </div>
       </div>
 
-      {/* Long-Form Editorial Description Section */}
+      {/* Dynamic Product Editorial Section */}
       <article className="pdp-editorial-section">
         <h2>About the Product</h2>
-        <p>
-          Make every bedroom feel special with our <strong>{product.name}</strong>, thoughtfully
-          designed with refined detailing and balanced colour combinations.
-        </p>
-        <p>
-          Crafted to bring together coordinated textures, soft drape, and lasting comfort, this
-          piece elevates everyday bedrooms, guest suites, and special gifting occasions.
-        </p>
+        <p>{productDescription}</p>
+        {product.material && (
+          <p>
+            <strong>Material &amp; Weave:</strong> {product.material}
+          </p>
+        )}
 
-        <h2>Available Colour Combinations</h2>
-        <ul>
-          {COLOR_VARIANTS.map((c) => (
-            <li key={c}>{c}</li>
-          ))}
-        </ul>
+        {colorVariants.length > 0 && (
+          <>
+            <h2>Available Colour Combinations</h2>
+            <ul>
+              {colorVariants.map((c, idx) => (
+                <li key={`${c}-${idx}`}>{c}</li>
+              ))}
+            </ul>
+          </>
+        )}
 
-        <h2>Product Highlights</h2>
-        <ul>
-          <li>{product.material || 'Soft, breathable weave with refined finishing'}</li>
-          <li>Coordinated aesthetic suited for modern &amp; classic interiors</li>
-          <li>Skin-friendly surface designed for year-round comfort</li>
-          <li>Easy care and durable stitching for long-term use</li>
-        </ul>
+        {highlightsList.length > 0 && (
+          <>
+            <h2>Product Highlights</h2>
+            <ul>
+              {highlightsList.map((item, idx) => (
+                <li key={`${item}-${idx}`}>{item}</li>
+              ))}
+            </ul>
+          </>
+        )}
 
-        <h2>What&apos;s Included?</h2>
-        <ul>
-          <li>1. Primary {product.name} — Crafted for a clean, structured drape</li>
-          <li>2. Coordinated Pillow / Cushion Covers — Matching edge finish</li>
-        </ul>
+        {whatsIncludedList.length > 0 && (
+          <>
+            <h2>What&apos;s Included?</h2>
+            <ul>
+              {whatsIncludedList.map((item, idx) => (
+                <li key={`${item}-${idx}`}>{item}</li>
+              ))}
+            </ul>
+          </>
+        )}
 
-        <h2>Perfect For</h2>
-        <ul>
-          <li>Wedding and anniversary gifting</li>
-          <li>Home makeovers and housewarmings</li>
-          <li>Everyday luxury bedroom styling</li>
-        </ul>
+        {perfectForList.length > 0 && (
+          <>
+            <h2>Perfect For</h2>
+            <ul>
+              {perfectForList.map((item, idx) => (
+                <li key={`${item}-${idx}`}>{item}</li>
+              ))}
+            </ul>
+          </>
+        )}
 
         <h2>Why Shop at Bilberry Home &amp; Hangers?</h2>
         <ul>
           <li>Thoughtfully curated home &amp; bedding essentials at fair prices</li>
           <li>Reliable nationwide shipping and attentive customer support</li>
           <li>
-            <strong>Care Instructions:</strong>{' '}
-            {product.care_instructions ||
-              'Gentle machine wash cold with mild detergent. Do not bleach; dry in shade.'}
+            <strong>Care Instructions:</strong> {careText}
           </li>
         </ul>
       </article>
